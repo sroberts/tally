@@ -1,0 +1,134 @@
+# Many agents: the up-next queue and the roster
+
+Status: plan, not built.
+
+tally was shaped around the herdr TUI and a MacroPad with six agent keys. Slot n is the sidebar's nth agent, protocol v3 carries six slots, and anything past slot 6 is only a count in `overflow`. With herdr-core and the Herdr app, a working day is often 10 to 30 agents across several spaces and machines. On the browser pad that means:
+
+- Most agents are out of reach. `+N more` is a number. Nothing past slot 6 can be focused except by swiping through `next_agent` one at a time.
+- The six tiles are the six *first* agents in sidebar order, which have nothing to do with which agents need you. A blocked agent in slot 14 lights ATTN but has no tile.
+- Finished agents (`G`) past slot 6 aren't visible at all: ATTN only counts blocked ones.
+
+This plan changes how a client picks an agent. It puts the agents that need you first, and every agent stays one tap away. The hardware pad and the v2 serial frame stay as they are.
+
+## The idea
+
+Two views of the same agents:
+
+1. **Up next**: a queue of agents waiting on you, most urgent first. Blocked agents (`N`) come first, the one waiting longest at the head. Then finished, unseen agents (`G`), the one that finished longest ago first. Working and idle agents never enter the queue. An agent leaves on its own when its state changes: approving a blocked agent makes it `W`, and looking at a done one makes herdr-core mark it seen, so it becomes `R`.
+2. **The roster**: every agent, grouped by space in the app's sidebar order, one small chip each, lit with the slot colors. This is where you go for an agent that doesn't need you but that you want anyway.
+
+The queue answers "what should I look at now?" and the roster answers "where is that one?" Six fixed slots answered neither once there were more than six agents.
+
+### Ordering
+
+The host computes the queue so every client agrees, and so that a later "next" action and the clients use one rule:
+
+1. `N`, by blocked-since, oldest first.
+2. `G`, by done-since, oldest first.
+3. Ties go to sidebar order.
+
+`slots.Tracker` already keeps blocked-since per pane. It gains done-since the same way: it starts at the first snapshot that shows the agent `done`, ends when the agent leaves that state, and is lost on restart, like blocked-since. Agents tally has no time for count as "just now", as `focusAttention` does today.
+
+### Naming agents without titles
+
+Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen, a position number means nothing. Titles and cwds can't leave the host, so a chip is named by **its space and its place in that space**: `tally·2` is the second agent in the `tally` space, in sidebar order. Space labels already reach clients (the frame's `space` field, capped at 32 characters and cleaned of control characters), but today only the focused agent's goes out. This plan sends every space's label. See decision 1.
+
+## Protocol: a new `agents` message
+
+`state` stays byte-identical: its spec example is pinned by `TestFrameV3MatchesTheSpecExample`, and older phones read it. Every time tally sends `state`, it sends an `agents` message with the same `seq` right after it, on the same socket. Receivers ignore unknown types, so old clients are unaffected.
+
+```json
+{"t":"agents","v":3,"seq":1042,
+ "spaces":["vibe-macro","tally","docs"],
+ "agents":[{"s":"W","pane":"w1:p1","sp":0,"n":1},
+           {"s":"N","pane":"w1:p2","sp":0,"n":2,"since":312},
+           {"s":"G","pane":"w2:p1","sp":1,"n":1,"since":95},
+           {"s":"R","pane":"w2:p3","sp":1,"n":2}],
+ "queue":[1,2],
+ "focus":1,
+ "more":0}
+```
+
+- `agents` is every agent in sidebar order, the same order as `slots`, so `agents[i]` is slot `i+1` for the first six.
+- `sp` indexes `spaces`, the space labels in sidebar order (cleaned and capped like `space`). `n` is the agent's 1-based place in its space.
+- `since` is on `N` (seconds blocked) and `G` (seconds since it finished). It's computed when the message is sent, and clients count up between messages, as with `state`.
+- `queue` holds indexes into `agents`, most urgent first.
+- `focus` is the focused agent's index, or `null`.
+- `more` counts agents past the cap. The cap is 128 agents, and `spaces` lists only spaces that have an agent in the message. 128 agents in 128 spaces with 32-character ASCII names come to about 13 KB. Non-ASCII names can be four times that, so the builder also drops agents from the end (counting them in `more`) until the encoded message is under 15 KB. Tests pin both worst cases.
+
+A client applies `agents` only when its `seq` matches the last `state`, so it never mixes two snapshots. The `herdr:false` offline frame is followed by `{"t":"agents",…,"agents":[],"queue":[],"spaces":[]}`.
+
+This also adds per-agent space labels to what leaves the host. Pane ids already go out, and they name machines (`mm/w1:p2`). The remote leak test grows a case that checks no `SECRET-` tab label, title or cwd reaches an `agents` message.
+
+## Actions: `focus_pane`
+
+`focus_slot` names a position, and positions now move: the queue reorders as agents change state. A tap that lands just after a reorder would focus the wrong agent. So clients that read `agents` select by pane:
+
+```json
+{"t":"action","id":421,"name":"focus_pane","target":"w2:p1"}
+```
+
+- A FLEET action that takes a `target`. Like a DRIVE action, the target is checked against a fresh snapshot and must be an agent pane, else `target_gone`. Then it calls `W.Focus(target)`, so it works on both backends and on connected machines, which already route focus through the window.
+- It is not retried. If the agent closed between frame and tap, the ack says `target_gone` and the tile flashes red as usual.
+- `focus_slot`, `focus_attention`, `next_agent` and `prev_agent` stay unchanged for older clients and `tally act`.
+- `tally act focus_pane --target … --dry-run` prints the call, as the other actions do.
+
+## The browser pad
+
+The fleet section becomes two sections. The DRIVE and tools sections keep their keys, and the page still fits one screen.
+
+```
+ 01 up next ───────────────────── 2 waiting · 3 done
+ ┌──────────────┐ ┌──────────────┐
+ │ tally·2   N  │ │ vibe·1    N  │   amber pulse, wait timer
+ │ waiting 5:12 │ │ waiting 0:40 │
+ ├──────────────┤ ├──────────────┤
+ │ docs·4    G  │ │ tally·5   G  │   green, time since done
+ │ done 12m     │ │ done 3m   +1 │
+ └──────────────┘ └──────────────┘
+ 02 agents ─────────────────────────────── 14 · all ▸
+  vibe   ■ □ □
+  tally  ■ ▣ □ ■ ◧
+  docs   □ □ ■ ◧ □ □
+ 03 drive …
+```
+
+- **Up next** shows the first four queue entries as tiles in two rows, the same size as today's tiles, so the top two rows cost no more room than now. The head tile is the largest target and carries the strongest light. More than four shows `+N` on the last tile, and tapping it opens the full roster sheet. An empty queue shows one quiet line ("nothing waiting"), and the roster gets that row.
+- **Agents** shows one row per space, a chip per agent lit by `slotGlow`, the focused chip outlined. A row scrolls sideways when a space has more chips than fit. The section shows as many rows as it has room for. `all ▸` opens a full-height sheet (the settings sheet's pattern) with every space and larger chips, for 30+ agents or a short screen. Machine spaces carry their machine name, as the app shows them.
+- **Taps** send `focus_pane` with the chip's or tile's pane. Swipes across either section still send `next_agent`/`prev_agent`.
+- **The header** keeps showing the focused agent. When the queue isn't empty and the focused agent isn't in it, the detail line reads `next: tally·2 waiting 5:12`, so after approving one agent you can see who's next without looking down.
+- **ATTN** is gone from the browser pad: the queue's head tile does its job and also covers done agents. The `focus_attention` action stays for the phones and `tally act`.
+- **Keyboard:** `0` or Space focuses the queue's head, and `1`–`4` the up-next tiles (decision 2). `[`/`]` are previous/next agent. The `N`/`R`/`t` and DRIVE letters don't change.
+- **Lighting:** the queue and roster use `slotGlow` per code, unchanged. New pure functions in `lighting.js` (`queueTile(i, frame, agents, link)`, `chip(i, …)`, `upNextSummary`) get cases in `lighting_test.mjs`. Nothing changes in `render.py`'s rules, since the hardware pad's keys and ATTN don't change (decision 3).
+- **An old frame:** a tally without `agents` messages gets a page that falls back to today's six tiles.
+
+## What stays
+
+- **The hardware pad.** Its six keys send herdr's `focus_agent 1..6` over USB HID, so they must follow sidebar order. The v2 frame stays byte-identical. A later firmware change could map its keys to the queue through a host-sent mapping, but that is a separate plan in vibe-macropad.
+- **`state` and `slots`.** Kept for the pad's numbering and for older phones. `--slots` keeps its meaning (the v2/v3 slot count).
+- **The privacy rule,** apart from the per-agent space labels in decision 1.
+
+## Decisions for the owner
+
+1. **Send every space's label?** It's the only readable handle tally has without titles. Space names are already sent for the focused agent, so this widens a door that's already open, but it's still more data leaving the host. The fallback names chips `s2·3` (space 2, agent 3), which is safe but harder to read.
+2. **Number keys.** `1`–`6` mean slots today. The plan makes them up-next positions (`1`–`4`), because that's what you grab. The alternative keeps `1`–`6` as slots and adds nothing.
+3. **ATTN and done agents.** The plan keeps ATTN's rule (blocked only, matching `render.py`) and lets the browser pad's queue cover done agents. Folding done agents into ATTN everywhere would change the lighting rules in every client and vibe-macropad's tests.
+4. **The phone client.** Protocol changes go to every client. Which repo is the paired phone app in, and does it ship with this or follow it?
+
+## Steps
+
+Each step is a PR that leaves everything green.
+
+1. **Host: queue and done-since.** `Tracker` keeps done-since. Add `slots.Queue(snapshot, tracked) []int`, a pure function, with table tests for order, ties, unknown times, and agents entering and leaving. `focus_attention` stays as is.
+2. **Host: the `agents` message.** `slots.AgentsV3` builds it from `State` and `Tracked`. `remote` sends it after every `state`, `seq` included, and after the offline frame. Tests: the spec example as a golden, the 128-agent cap and `more`, the worst-case size under 16 KB, labels cleaned and capped, and the leak test with fixtures. Add a herdr-core fixture with ~20 agents over three spaces and one machine to `testdata/core/`, scrubbed like the others. Update `docs/protocol-v3.md`.
+3. **Host: `focus_pane`.** Add it to the FLEET table with target validation, tests against `Recorder` and `CoreRecorder`, and `tally act` support. Update the protocol doc's action table.
+4. **Browser pad.** The up-next and agents sections, the roster sheet, the header's `next:` line, the keyboard changes and the old-host fallback, with lighting functions and their tests. Check by eye against a scratch `HOME` (read-only against live herdr: this needs no writes), on a phone-sized and a short screen, and with `prefers-reduced-motion`.
+5. **Docs and site.** `browser-pad.md` (keyboard, layout), the README's browser pad section and screenshot, `site/index.html` ("Six tiles mirror…"), and `tally-macropad.md`'s note that clients beyond the pad aren't limited to six.
+6. **The phone client**, per decision 4.
+
+Later, not in this plan: an optional "next" that focuses the queue's new head after an approve or deny resolves the focused agent, and a hardware-pad queue mode.
+
+## Testing notes
+
+- Every write test uses the fake writer or a recorder. Never send keys or focus to live panes.
+- Many-agent layouts can't be made safely with scratch `hc` terminals: they report no OSC 7501 status and carry no `herdr.space`, so they aren't agents. Use synthetic snapshots in Go tests, and the new fixture for the decoder path.
