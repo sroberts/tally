@@ -47,3 +47,38 @@ func TestTrackerRemembersTheLastFocusedPane(t *testing.T) {
 		t.Errorf("last = %q, want sh", got)
 	}
 }
+
+func TestTrackerTimesDoneAgentsUntilTheyAreSeen(t *testing.T) {
+	var tr Tracker
+	t0 := time.Unix(1000, 0)
+	tracked := tr.Observe(snap("", [][]string{{"p1=working", "p2=done"}}), t0)
+	if !tracked.DoneSince["p2"].Equal(t0) || len(tracked.DoneSince) != 1 {
+		t.Fatalf("done since = %v", tracked.DoneSince)
+	}
+	// p1 finishes later; p2 keeps its time.
+	tracked = tr.Observe(snap("", [][]string{{"p1=done", "p2=done"}}), t0.Add(20*time.Second))
+	if !tracked.DoneSince["p2"].Equal(t0) || !tracked.DoneSince["p1"].Equal(t0.Add(20*time.Second)) {
+		t.Fatalf("done since = %v", tracked.DoneSince)
+	}
+	// p2 is looked at (idle), p1 starts another turn and blocks: both leave.
+	tracked = tr.Observe(snap("", [][]string{{"p1=blocked", "p2=idle"}}), t0.Add(30*time.Second))
+	if len(tracked.DoneSince) != 0 {
+		t.Errorf("done since = %v, want empty", tracked.DoneSince)
+	}
+	if !tracked.BlockedSince["p1"].Equal(t0.Add(30 * time.Second)) {
+		t.Errorf("blocked since = %v", tracked.BlockedSince)
+	}
+}
+
+func TestTrackedIsACopy(t *testing.T) {
+	var tr Tracker
+	t0 := time.Unix(1000, 0)
+	first := tr.Observe(snap("", [][]string{{"p1=done", "p2=blocked"}}), t0)
+	tr.Observe(snap("", [][]string{{"p1=idle", "p2=idle"}}), t0.Add(time.Second))
+	if _, ok := first.DoneSince["p1"]; !ok {
+		t.Error("a later Observe changed an earlier Tracked's DoneSince")
+	}
+	if _, ok := first.BlockedSince["p2"]; !ok {
+		t.Error("a later Observe changed an earlier Tracked's BlockedSince")
+	}
+}

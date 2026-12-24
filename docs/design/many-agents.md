@@ -1,6 +1,6 @@
 # Many agents: the up-next queue and the roster
 
-Status: plan, not built.
+Status: plan. Step 1 (the queue and done-since) is built.
 
 tally was shaped around the herdr TUI and a MacroPad with six agent keys. Slot n is the sidebar's nth agent, protocol v3 carries six slots, and anything past slot 6 is only a count in `overflow`. With herdr-core and the Herdr app, a working day is often 10 to 30 agents across several spaces and machines. On the browser pad that means:
 
@@ -31,7 +31,7 @@ The host computes the queue so every client agrees, and so that a later "next" a
 
 ### Naming agents without titles
 
-Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen, a position number means nothing. Titles and cwds can't leave the host, so a chip is named by **its space and its place in that space**: `tally·2` is the second agent in the `tally` space, in sidebar order. Space labels already reach clients (the frame's `space` field, capped at 32 characters and cleaned of control characters), but today only the focused agent's goes out. This plan sends every space's label. See decision 1.
+Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen, a position number means nothing. Titles and cwds can't leave the host, so a chip is named by **its space and its place in that space**: `tally·2` is the second agent in the `tally` space, in sidebar order. Space labels already reach clients (the frame's `space` field, capped at 32 characters and cleaned of control characters), but today only the focused agent's goes out. This plan sends every space's label (decision 1).
 
 ## Protocol: a new `agents` message
 
@@ -108,18 +108,18 @@ The fleet section becomes two sections. The DRIVE and tools sections keep their 
 - **`state` and `slots`.** Kept for the pad's numbering and for older phones. `--slots` keeps its meaning (the v2/v3 slot count).
 - **The privacy rule,** apart from the per-agent space labels in decision 1.
 
-## Decisions for the owner
+## Decisions
 
-1. **Send every space's label?** It's the only readable handle tally has without titles. Space names are already sent for the focused agent, so this widens a door that's already open, but it's still more data leaving the host. The fallback names chips `s2·3` (space 2, agent 3), which is safe but harder to read.
-2. **Number keys.** `1`–`6` mean slots today. The plan makes them up-next positions (`1`–`4`), because that's what you grab. The alternative keeps `1`–`6` as slots and adds nothing.
-3. **ATTN and done agents.** The plan keeps ATTN's rule (blocked only, matching `render.py`) and lets the browser pad's queue cover done agents. Folding done agents into ATTN everywhere would change the lighting rules in every client and vibe-macropad's tests.
-4. **The phone client.** Protocol changes go to every client. Which repo is the paired phone app in, and does it ship with this or follow it?
+1. **Every space's label is sent** (decided). It's the only readable handle tally has without titles, and the focused agent's space name already went out.
+2. **Number keys.** Open. `1`–`6` mean slots today. The plan makes them up-next positions (`1`–`4`), because that's what you grab. The alternative keeps `1`–`6` as slots.
+3. **ATTN stays blocked-only** (decided), matching `render.py` in every client. The browser pad's queue covers done agents.
+4. **The phone client.** Open: which repo it's in, and whether it ships with this or follows it.
 
 ## Steps
 
 Each step is a PR that leaves everything green.
 
-1. **Host: queue and done-since.** `Tracker` keeps done-since. Add `slots.Queue(snapshot, tracked) []int`, a pure function, with table tests for order, ties, unknown times, and agents entering and leaving. `focus_attention` stays as is.
+1. **Host: queue and done-since** (built). `Tracker` keeps done-since. `slots.Queue(snapshot, tracked, now) []int` is a pure function, with table tests for order, ties, unknown times, and agents entering and leaving. `focus_attention` stays as is.
 2. **Host: the `agents` message.** `slots.AgentsV3` builds it from `State` and `Tracked`. `remote` sends it after every `state`, `seq` included, and after the offline frame. Tests: the spec example as a golden, the 128-agent cap and `more`, the worst-case size under 16 KB, labels cleaned and capped, and the leak test with fixtures. Add a herdr-core fixture with ~20 agents over three spaces and one machine to `testdata/core/`, scrubbed like the others. Update `docs/protocol-v3.md`.
 3. **Host: `focus_pane`.** Add it to the FLEET table with target validation, tests against `Recorder` and `CoreRecorder`, and `tally act` support. Update the protocol doc's action table.
 4. **Browser pad.** The up-next and agents sections, the roster sheet, the header's `next:` line, the keyboard changes and the old-host fallback, with lighting functions and their tests. Check by eye against a scratch `HOME` (read-only against live herdr: this needs no writes), on a phone-sized and a short screen, and with `prefers-reduced-motion`.
