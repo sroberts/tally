@@ -13,13 +13,17 @@ import (
 // Working and idle agents are not in it. An agent tr has no time for counts
 // as having entered its state at now, and ties keep sidebar order.
 func Queue(s *herdr.Snapshot, tr Tracked, now time.Time) []int {
+	return queue(s.Agents, tr, now)
+}
+
+func queue(agents []herdr.Agent, tr Tracked, now time.Time) []int {
 	type entry struct {
 		i    int
 		rank int
 		at   time.Time
 	}
 	var q []entry
-	for i, a := range s.Agents {
+	for i, a := range agents {
 		var times map[string]time.Time
 		var rank int
 		switch a.Status {

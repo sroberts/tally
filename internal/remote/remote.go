@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -111,9 +112,9 @@ func (s *Server) Publish(u daemon.Update) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.latest = u
-	f := s.frameLocked(time.Time{}) // timers read 0: a ticking wait is not a change
-	f.Seq = 0
-	key := string(f.JSON())
+	f, a := s.framesLocked(time.Time{}) // timers read 0: a ticking wait is not a change
+	f.Seq, a.Seq = 0, 0
+	key := string(f.JSON()) + string(a.JSON())
 	if key == s.key {
 		return
 	}
@@ -140,11 +141,25 @@ func (s *Server) Frame() slots.FrameV3 {
 	return s.frameLocked(s.cfg.Now())
 }
 
+// Frames is the current state frame and the agents message that goes with
+// it, from the same update and timed as of now.
+func (s *Server) Frames() (slots.FrameV3, slots.AgentsV3) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.framesLocked(s.cfg.Now())
+}
+
 func (s *Server) frameLocked(now time.Time) slots.FrameV3 {
+	f, _ := s.framesLocked(now)
+	return f
+}
+
+func (s *Server) framesLocked(now time.Time) (slots.FrameV3, slots.AgentsV3) {
 	if !s.latest.Herdr {
-		return slots.OfflineV3(s.cfg.Slots, s.seq)
+		return slots.OfflineV3(s.cfg.Slots, s.seq), slots.OfflineAgentsV3(s.seq)
 	}
-	return s.latest.State.FrameV3(s.seq, s.latest.Tracked, now)
+	st, tr := s.latest.State, s.latest.Tracked
+	return st.FrameV3(s.seq, tr, now), st.AgentsV3(s.seq, tr, now)
 }
 
 // TLSConfig is the listener's TLS configuration: TLS 1.3 only, tally's
@@ -320,6 +335,7 @@ type session struct {
 	label     string
 	tokenHash string
 	wake      chan struct{}
+	agents    atomic.Bool // the client asked for agents messages
 }
 
 func (ss *session) poke() {
@@ -359,7 +375,16 @@ func (ss *session) run(ctx context.Context) error {
 	if err := write(Hello{T: "hello", V: pairing.ProtocolVersion, Host: s.cfg.HostName, HostID: s.cfg.HostID, Tally: s.cfg.Version}); err != nil {
 		return err
 	}
-	if err := write(s.Frame()); err != nil {
+	// state, then the agents message from the same update for a client
+	// that subscribed to it.
+	frames := func() error {
+		f, a := s.Frames()
+		if err := write(f); err != nil || !ss.agents.Load() {
+			return err
+		}
+		return write(a)
+	}
+	if err := frames(); err != nil {
 		return err
 	}
 
@@ -373,11 +398,11 @@ func (ss *session) run(ctx context.Context) error {
 		case err = <-readErr:
 			return err
 		case <-ss.wake:
-			err = write(s.Frame())
+			err = frames()
 		case a := <-acks:
 			err = write(a)
 		case <-tick.C:
-			if err = write(s.Frame()); err == nil {
+			if err = frames(); err == nil {
 				go ss.ping(ctx)
 			}
 		}
@@ -408,10 +433,20 @@ func (ss *session) read(ctx context.Context, queue chan<- Action, acks chan<- Ac
 			continue
 		}
 		var msg struct {
-			T string `json:"t"`
+			T      string `json:"t"`
+			Agents bool   `json:"agents"` // subscribe only
 			Action
 		}
-		if json.Unmarshal(data, &msg) != nil || msg.T != "action" {
+		if json.Unmarshal(data, &msg) != nil {
+			continue
+		}
+		if msg.T == "subscribe" {
+			if msg.Agents && !ss.agents.Swap(true) {
+				ss.poke() // send state and agents now
+			}
+			continue
+		}
+		if msg.T != "action" {
 			continue
 		}
 		select {

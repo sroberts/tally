@@ -1,6 +1,6 @@
 # Many agents: the up-next queue and the roster
 
-Status: plan. Step 1 (the queue and done-since) is built.
+Status: plan. Steps 1 and 2 (the queue and the agents message) are built.
 
 tally was shaped around the herdr TUI and a MacroPad with six agent keys. Slot n is the sidebar's nth agent, protocol v3 carries six slots, and anything past slot 6 is only a count in `overflow`. With herdr-core and the Herdr app, a working day is often 10 to 30 agents across several spaces and machines. On the browser pad that means:
 
@@ -35,7 +35,7 @@ Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen
 
 ## Protocol: a new `agents` message
 
-`state` stays byte-identical: its spec example is pinned by `TestFrameV3MatchesTheSpecExample`, and older phones read it. Every time tally sends `state`, it sends an `agents` message with the same `seq` right after it, on the same socket. Receivers ignore unknown types, so old clients are unaffected.
+`state` stays byte-identical: its spec example is pinned by `TestFrameV3MatchesTheSpecExample`, and older phones read it. A client opts in with `{"t":"subscribe","agents":true}`. From then on, every time tally sends `state` it sends an `agents` message with the same `seq` right after it, on the same socket. Opt-in keeps the message order old clients and the existing tests expect (`hello`, `state`, then acks), and spares old phones a message they'd only ignore.
 
 ```json
 {"t":"agents","v":3,"seq":1042,
@@ -54,11 +54,12 @@ Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen
 - `since` is on `N` (seconds blocked) and `G` (seconds since it finished). It's computed when the message is sent, and clients count up between messages, as with `state`.
 - `queue` holds indexes into `agents`, most urgent first.
 - `focus` is the focused agent's index, or `null`.
+- The change check that decides when to send covers both messages: two agents past the slots can swap states without changing `state`.
 - `more` counts agents past the cap. The cap is 128 agents, and `spaces` lists only spaces that have an agent in the message. 128 agents in 128 spaces with 32-character ASCII names come to about 13 KB. Non-ASCII names can be four times that, so the builder also drops agents from the end (counting them in `more`) until the encoded message is under 15 KB. Tests pin both worst cases.
 
 A client applies `agents` only when its `seq` matches the last `state`, so it never mixes two snapshots. The `herdr:false` offline frame is followed by `{"t":"agents",…,"agents":[],"queue":[],"spaces":[]}`.
 
-This also adds per-agent space labels to what leaves the host. Pane ids already go out, and they name machines (`mm/w1:p2`). The remote leak test grows a case that checks no `SECRET-` tab label, title or cwd reaches an `agents` message.
+This also adds per-agent space labels to what leaves the host. Pane ids already go out, and they name machines (`mm/w1:p2`). A herdr-core test builds the message from the scrubbed fixture and checks that no `SECRET-` marker reaches it and that every space name is a `space-label-N`.
 
 ## Actions: `focus_pane`
 
@@ -98,6 +99,7 @@ The fleet section becomes two sections. The DRIVE and tools sections keep their 
 - **Taps** send `focus_pane` with the chip's or tile's pane. Swipes across either section still send `next_agent`/`prev_agent`.
 - **The header** keeps showing the focused agent. When the queue isn't empty and the focused agent isn't in it, the detail line reads `next: tally·2 waiting 5:12`, so after approving one agent you can see who's next without looking down.
 - **ATTN** is gone from the browser pad: the queue's head tile does its job and also covers done agents. The `focus_attention` action stays for the phones and `tally act`.
+- **Subscribe:** the page sends `subscribe` after `hello`.
 - **Keyboard:** `0` or Space focuses the queue's head, and `1`–`4` the up-next tiles (decision 2). `[`/`]` are previous/next agent. The `N`/`R`/`t` and DRIVE letters don't change.
 - **Lighting:** the queue and roster use `slotGlow` per code, unchanged. New pure functions in `lighting.js` (`queueTile(i, frame, agents, link)`, `chip(i, …)`, `upNextSummary`) get cases in `lighting_test.mjs`. Nothing changes in `render.py`'s rules, since the hardware pad's keys and ATTN don't change (decision 3).
 - **An old frame:** a tally without `agents` messages gets a page that falls back to today's six tiles.
@@ -111,7 +113,7 @@ The fleet section becomes two sections. The DRIVE and tools sections keep their 
 ## Decisions
 
 1. **Every space's label is sent** (decided). It's the only readable handle tally has without titles, and the focused agent's space name already went out.
-2. **Number keys.** Open. `1`–`6` mean slots today. The plan makes them up-next positions (`1`–`4`), because that's what you grab. The alternative keeps `1`–`6` as slots.
+2. **`1`–`4` pick the up-next tiles** (decided), replacing `1`–`6` for slots.
 3. **ATTN stays blocked-only** (decided), matching `render.py` in every client. The browser pad's queue covers done agents.
 4. **The phone client.** Open: which repo it's in, and whether it ships with this or follows it.
 
@@ -120,7 +122,7 @@ The fleet section becomes two sections. The DRIVE and tools sections keep their 
 Each step is a PR that leaves everything green.
 
 1. **Host: queue and done-since** (built). `Tracker` keeps done-since. `slots.Queue(snapshot, tracked, now) []int` is a pure function, with table tests for order, ties, unknown times, and agents entering and leaving. `focus_attention` stays as is.
-2. **Host: the `agents` message.** `slots.AgentsV3` builds it from `State` and `Tracked`. `remote` sends it after every `state`, `seq` included, and after the offline frame. Tests: the spec example as a golden, the 128-agent cap and `more`, the worst-case size under 16 KB, labels cleaned and capped, and the leak test with fixtures. Add a herdr-core fixture with ~20 agents over three spaces and one machine to `testdata/core/`, scrubbed like the others. Update `docs/protocol-v3.md`.
+2. **Host: the `agents` message** (built). `slots.AgentsV3` builds it from `State` (which now carries every space's label) and `Tracked`. `remote` sends it after every `state` to subscribed sessions, `seq` included, and after the offline frame. Tests: the spec example as a golden, agents past the slots, the 128-agent cap and `more`, both worst-case sizes, labels cleaned and capped, subscribe and the change check over a real session, and the fixture privacy check. `docs/protocol-v3.md` documents it. The existing herdr-core fixture (eight agents over several spaces) covers the decoder path; a bigger one with a connected machine still needs a live capture to scrub.
 3. **Host: `focus_pane`.** Add it to the FLEET table with target validation, tests against `Recorder` and `CoreRecorder`, and `tally act` support. Update the protocol doc's action table.
 4. **Browser pad.** The up-next and agents sections, the roster sheet, the header's `next:` line, the keyboard changes and the old-host fallback, with lighting functions and their tests. Check by eye against a scratch `HOME` (read-only against live herdr: this needs no writes), on a phone-sized and a short screen, and with `prefers-reduced-motion`.
 5. **Docs and site.** `browser-pad.md` (keyboard, layout), the README's browser pad section and screenshot, `site/index.html` ("Six tiles mirror…"), and `tally-macropad.md`'s note that clients beyond the pad aren't limited to six.

@@ -31,6 +31,7 @@ ping/pong; tally also pings every 5 s and drops a phone that doesn't answer with
 {"t":"action","id":417,"name":"approve_once","target":"w1:p2"}
 {"t":"action","id":418,"name":"focus_slot","slot":3}
 {"t":"action","id":419,"name":"insert_text","target":"w1:p2","text":"rename the handler"}
+{"t":"subscribe","agents":true}
 ```
 
 `auth` must be the first message and arrive within 2 s; anything else closes the socket with status
@@ -47,6 +48,10 @@ Actions:
 | FLEET | `focus_attention` `next_agent` `prev_agent` `last_pane` `zoom` `new_claude` `resume_claude` | — |
 
 A session runs its actions one at a time, in order.
+
+`subscribe` with `"agents":true` asks for `agents` messages (below) for the rest of the session. tally
+answers with a `state` and an `agents` at once. Subscribing again changes nothing, and there is no
+unsubscribe.
 
 ## Host → phone
 
@@ -75,6 +80,34 @@ A session runs its actions one at a time, in order.
 - `herdr:false` frames have every slot `null` and no focus.
 - `seq` rises with every change. tally sends `state` on change (50 ms debounce), after auth, and
   every 5 s; a resend of an unchanged state keeps its `seq`.
+
+### agents
+
+A client that sent `subscribe` gets an `agents` message right after every `state`, with the same
+`seq` and from the same snapshot. It lists every agent, not just the slots:
+
+```json
+{"t":"agents","v":3,"seq":1042,"spaces":["vibe-macro","tally"],
+ "agents":[{"s":"W","pane":"w1:p1","sp":0,"n":1},{"s":"N","pane":"w1:p2","sp":0,"n":2,"since":312},
+           {"s":"G","pane":"w2:p1","sp":1,"n":1,"since":95},{"s":"R","pane":"w2:p3","sp":1,"n":2}],
+ "queue":[1,2],"focus":1,"more":0}
+```
+
+- `agents` is in sidebar order, the same order as `slots`: `agents[i]` is slot `i+1` for as many
+  slots as there are.
+- `sp` indexes `spaces`, the names of the spaces that have an agent here, in sidebar order, each at
+  most 32 characters. `n` is the agent's 1-based place in its space, so a client can name it
+  `tally·1` without a title.
+- `since` is whole seconds blocked on `N`, and whole seconds since it finished on `G`, from when
+  tally first saw that state. It's absent when tally has no time for the agent.
+- `queue` is the up-next order, as indexes into `agents`: blocked agents first, the one blocked
+  longest at the head, then done agents, the one that finished longest ago first; ties keep
+  sidebar order. Working and idle agents are never in it.
+- `focus` is the focused agent's index, `null` when the focus isn't a listed agent.
+- `more` counts agents left out: past the first 128, or dropped from the end to keep the message
+  under 15 KB.
+- With `herdr:false`, `spaces`, `agents` and `queue` are empty and `focus` is `null`.
+- Apply an `agents` message only alongside the `state` with the same `seq`.
 
 Codes: `N` blocked, `G` done and unseen, `W` working, `R` idle, `U` unknown.
 
