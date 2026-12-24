@@ -22,6 +22,8 @@
   --red: #b81d13;
   --accent: #f05a24;
   --notice: #ff6b5e;
+  --error: #b81d13;
+  --ink-on-accent: #0f0e12; /* white on the accent is 3.4:1 */
 
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "JetBrains Mono", monospace;
   --sans: -apple-system, system-ui, "Inter", "Helvetica Neue", sans-serif;
@@ -40,12 +42,13 @@
     --key: 58 57 63;
     --key-pressed: #2a292e;
     --legend: #9a9a9a;
+    --error: #ff6b5e;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --surface: #0f0e12; --raised: #1a191e; --ink: #e5e5e5; --ink2: #8c8c8c; --hairline: #2e2d33;
-  --key: 58 57 63; --key-pressed: #2a292e; --legend: #9a9a9a; color-scheme: dark;
+  --key: 58 57 63; --key-pressed: #2a292e; --legend: #9a9a9a; --error: #ff6b5e; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -89,13 +92,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   margin: 0 auto;
   --tile: 58px;
   --tool: 52px;
-  --chip: 36px;
-  --rows: 3; /* roster rows shown; the sheet has the rest */
+  --chip: 40px; /* with the 4px gap, a 44px pitch */
+  --rows: 3; /* roster lines shown; the sheet has the rest */
+  --hero: 28px;
   --gap: var(--sm);
 }
-@media (max-height: 760px) { .pad { --tile: 50px; --tool: 44px; --chip: 32px; --rows: 2; --gap: var(--s); } }
-@media (max-height: 700px) { .pad { --tile: 44px; --rows: 1; } }
-@media (max-height: 640px) { .pad { --tool: 40px; --chip: 30px; } }
+@media (max-height: 760px) { .pad { --tile: 50px; --tool: 44px; --chip: 36px; --rows: 2; --gap: var(--s); } }
+@media (max-height: 700px) { .pad { --tile: 44px; --rows: 1; --hero: 24px; } }
+@media (max-height: 640px) { .pad { --tool: 40px; } }
 
 .body {
   flex: 1 0 auto;
@@ -119,23 +123,27 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .row { display: flex; align-items: center; gap: var(--s); min-width: 0; }
 .top { min-height: 32px; font: 11px var(--mono); }
-.link { display: inline-flex; align-items: center; gap: var(--xs); color: var(--link-color, rgb(229 229 229 / .5)); white-space: nowrap; }
+.link { display: inline-flex; align-items: center; gap: var(--xs); color: var(--link-color, rgb(229 229 229 / .6)); white-space: nowrap; }
 .link i { width: 7px; height: 7px; background: currentColor; display: block; }
 .host { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.space { color: rgb(229 229 229 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
 .settings { margin-left: auto; width: 44px; height: 32px; display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; }
 .settings svg { stroke: rgb(229 229 229 / .8); stroke-width: 1.2; fill: rgb(229 229 229 / .8); overflow: visible; }
 .settings svg rect { stroke: none; }
 
-.hero { align-items: baseline; gap: var(--sm); }
-.readout { position: relative; font: 200 34px/1 var(--mono); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-.readout .ghost { opacity: .12; }
-.readout #hero { position: absolute; right: 0; top: 0; color: var(--hero-color, rgb(229 229 229 / .5)); }
-.words { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.state { font: 15px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.detail { font: 11px var(--mono); color: rgb(229 229 229 / .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The focused agent, named the way tiles and chips name it: its space, then
+   its place in the space, which never truncates. */
+.hero { align-items: baseline; justify-content: space-between; gap: var(--sm); }
+.readout { display: flex; min-width: 0; font: 300 var(--hero)/1.1 var(--mono); letter-spacing: -.02em; color: var(--hero-color, rgb(229 229 229 / .6)); }
+.readout .sp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.readout .no { flex-shrink: 0; }
+.sub { gap: var(--s); font: 13px var(--mono); min-height: 18px; }
+.state { flex-shrink: 0; white-space: nowrap; }
+.detail { color: rgb(229 229 229 / .62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.detail:not(:empty)::before { content: "· "; color: rgb(229 229 229 / .4); }
 .detail.notice { color: var(--notice); }
-.wait { font: 300 20px var(--mono); font-variant-numeric: tabular-nums; color: var(--amber); }
+.detail.done { color: var(--screen-ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wait { font: 300 20px var(--mono); font-variant-numeric: tabular-nums; color: var(--wait-color, var(--amber)); flex-shrink: 0; }
 .trace { height: 18px; width: 100%; display: block; }
 
 /* --- Sections ----------------------------------------------------------- */
@@ -177,11 +185,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tile:active, .tile.pressed { transform: translateY(1px); filter: brightness(.92); }
 
 /* The roster: a row per space, a chip per agent, numbered by its place. */
-.roster { display: flex; flex-direction: column; gap: var(--xs); flex-shrink: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-  max-height: calc(var(--chip) * var(--rows) + var(--xs) * (var(--rows) - 1)); }
-.roster::-webkit-scrollbar { display: none; }
-/* More rows below: the last one fades, so a hidden space doesn't look absent. */
-.roster.below { -webkit-mask-image: linear-gradient(#000 calc(100% - var(--chip) * .6), transparent); mask-image: linear-gradient(#000 calc(100% - var(--chip) * .6), transparent); }
+.roster { display: flex; flex-direction: column; gap: var(--xs); flex-shrink: 0; }
+/* Spaces past the lines shown fold into one line that says what they hold. */
+.hidden-row { display: flex; align-items: center; gap: var(--s); height: var(--chip); padding: 0 var(--s); width: 100%; text-align: left;
+  font: 11px var(--mono); letter-spacing: .3px; color: var(--ink2); background: rgb(var(--key) / .25); border-radius: var(--radius); }
+.hidden-row i { width: 7px; height: 7px; display: block; flex-shrink: 0; background: var(--dot, transparent); }
+.hidden-row .go { margin-left: auto; }
+.hidden-row:active { background: var(--key-pressed); }
 .roster .empty-note { font: 11px var(--mono); color: var(--ink2); line-height: var(--chip); }
 .space-row { display: flex; align-items: center; gap: var(--s); min-width: 0; height: var(--chip); flex-shrink: 0; }
 .space-row .sp-name { width: 76px; flex-shrink: 0; font: 11px var(--mono); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -192,12 +202,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chip > span { position: relative; }
 .chip.focused::after { border: 2px solid var(--ink); }
 .chip:active { filter: brightness(.92); }
-.roster.big { --chip: 44px; max-height: none; overflow: visible; padding: var(--sm); gap: var(--s); }
-.roster.big .space-row { height: auto; align-items: flex-start; }
-.roster.big .sp-name { line-height: 44px; font-size: 12px; }
+.roster.big { --chip: 44px; padding: var(--sm); gap: var(--sm); }
+.roster.big .space-row { height: auto; flex-direction: column; align-items: stretch; gap: var(--xs); }
+.roster.big .sp-name { width: auto; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
 .roster.big .chips { flex-wrap: wrap; overflow: visible; }
-.section .all { font-size: 11px; letter-spacing: .5px; color: var(--ink2); padding: var(--xs) 0 var(--xs) var(--s); margin: calc(var(--xs) * -1) 0; }
-.mhead .x { margin-left: auto; font-size: 11px; color: var(--ink2); }
+/* The section's "all" link: small type, a 44px target. */
+.section .all { font-size: 11px; letter-spacing: .5px; color: var(--ink2); padding: 15px 0 15px var(--sm); margin: -15px 0; }
+.strip #sheet-summary { margin-left: var(--xs); }
 
 
 .drive-wrap { position: relative; flex: 1 1 0; display: flex; min-height: calc(44px * 4 + var(--s) * 3); max-height: calc(96px * 4 + var(--s) * 3); }
@@ -209,10 +220,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .key:disabled, .key.disabled { opacity: .45; }
 .key .legend { position: relative; font: 15px var(--mono); letter-spacing: .5px; white-space: nowrap; padding: 0 var(--xs); }
 .key.compact .legend { font-size: 14px; }
-.key .idx { position: absolute; left: var(--s); top: var(--s); font: 9px var(--mono); font-variant-numeric: tabular-nums; color: var(--key-ink, var(--legend)); opacity: .55; }
+/* Corner hints: the key's shortcut letter, shown only where there's a
+   keyboard; "hold" on always, everywhere. */
+.key .idx { position: absolute; left: var(--s); top: 6px; font: 11px var(--mono); color: var(--key-ink, var(--legend)); opacity: .75; display: none; }
+.key .idx.cap { display: block; }
+@media (hover: hover) and (pointer: fine) { .key .idx { display: block; } }
+/* always fills left to right while held. */
+.key .hold { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--key-ink, var(--legend)); transform: scaleX(0); transform-origin: left; }
+.key.holding .hold { transform: scaleX(1); transition: transform 400ms linear; }
 .key .led { position: absolute; right: var(--s); top: var(--s); width: 6px; height: 6px; background: var(--led, rgb(118 118 118 / .35)); }
-.key.recording { background: var(--accent); color: #fff; }
+.key.recording { background: var(--accent); color: var(--ink-on-accent); }
 
+.tools .key .legend { font-size: 12px; }
 .tools { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: var(--tool); gap: var(--s); flex-shrink: 0; }
 .section { flex-shrink: 0; }
 
@@ -241,7 +260,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .talk textarea::placeholder { color: rgb(229 229 229 / .4); }
 .talk-keys { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s); height: 44px; }
 .talk .key { background: #3a393f; color: var(--screen-ink); }
-.talk .key.send { background: var(--accent); color: #fff; }
+.talk .key.send { background: var(--accent); color: var(--ink-on-accent); }
 .hint { margin: 0; font-size: 11px; color: rgb(229 229 229 / .5); }
 
 /* --- Alert -------------------------------------------------------------- */
@@ -261,7 +280,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .strip { display: flex; align-items: baseline; gap: var(--sm); padding: var(--s) var(--m); border-bottom: 1px solid var(--hairline); }
 .strip .code { font: 15px var(--mono); }
 .strip .t { font-size: 12px; letter-spacing: .5px; color: var(--ink2); }
-.strip .done { margin-left: auto; font: 15px var(--mono); padding: var(--s) 0 var(--s) var(--m); }
+.strip .done { margin-left: auto; font: 15px var(--mono); min-height: 44px; padding: 0 0 0 var(--m); }
 .module { margin: var(--m); background: var(--raised); border: 1px solid var(--hairline); }
 .mhead { display: flex; gap: var(--s); align-items: baseline; padding: 0 var(--sm); min-height: 32px; line-height: 32px; border-bottom: 1px solid var(--hairline); font-size: 12px; letter-spacing: .5px; }
 .mhead .n { font: 15px var(--mono); color: var(--ink2); letter-spacing: 0; }
@@ -278,6 +297,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .note:empty { display: none; }
 .mhead + .note { padding-top: var(--sm); }
 .module form { padding: 0 var(--sm) var(--sm); }
+.keys-help dt { font: 13px var(--mono); color: var(--ink); margin: 0 0 2px; letter-spacing: 0; }
+.keys-help dd { font: 12px var(--sans); color: var(--ink2); white-space: normal; }
 .key.wide { height: 44px; background: rgb(var(--key) / 1); color: var(--ink); }
 
 button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -301,7 +322,7 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .install p { margin: 0; font-size: 12px; color: var(--ink2); line-height: 1.4; }
 .install .keys { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s); height: 48px; }
 .install .key { background: rgb(var(--key) / 1); color: var(--ink); }
-.install .key.go { background: var(--accent); color: #fff; }
+.install .key.go { background: var(--accent); color: var(--ink-on-accent); }
 
 /* --- Sign-in page ------------------------------------------------------- */
 
@@ -317,7 +338,7 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   -webkit-user-select: text; user-select: text;
 }
 .login input[type=password]:focus { border-color: var(--ink); }
-.login .key { height: 52px; background: var(--accent); color: #fff; }
+.login .key { height: 52px; background: var(--accent); color: var(--ink-on-accent); }
 .login .username { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.login .error { font: 11px var(--mono); color: var(--red); margin: 0; }
+.login .error { font: 12px var(--mono); color: var(--error); margin: 0; }
 .login .hint { color: var(--ink2); padding: 0 var(--m); }

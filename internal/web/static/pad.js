@@ -12,7 +12,7 @@ const drive = [
   { id: "mode", legend: "mode", name: "cycle mode", action: "cycle_mode", key: "m" },
   { id: "rewind", legend: "rewind", name: "rewind", action: "rewind", key: "r" },
   { id: "yes", legend: "yes", name: "approve once", action: "approve_once", key: "y" },
-  { id: "always", legend: "always", name: "approve always", action: "approve_always", key: "a" },
+  { id: "always", legend: "always", name: "approve always, hold to confirm", action: "approve_always", key: "a", hold: true },
   { id: "no", legend: "no", name: "deny", action: "deny", key: "n" },
   { id: "tab", legend: "tab", name: "autocomplete", action: "autocomplete", key: "Tab" },
   { id: "log", legend: "log", name: "transcript", action: "transcript", key: "o" },
@@ -38,6 +38,12 @@ const pingStale = 8000; // tally sends state every 5 s; this long without a mess
 const flashFor = 120;
 const errorFor = 300;
 const noticeFor = 3000;
+const confirmFor = 2000;
+const holdFor = 400; // always must be held this long; a tap does nothing
+const keyboardish = matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+// What the header says after the focused agent was answered.
+const answered = { approve_once: "approved once", approve_always: "approved always", deny: "denied" };
 
 // --- State -------------------------------------------------------------------
 
@@ -52,6 +58,8 @@ const s = {
   ws: null,
   nextID: 1,
   inFlight: new Map(), // id -> key
+  sentFor: new Map(), // id -> {action, name}: what an answer went to, for its confirmation
+  announced: "", // the focused agent last read out
   flashes: new Map(), // key -> {ok, at}
   notice: null, // {text, until}
   beats: [],
@@ -67,6 +75,11 @@ const s = {
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+const darkTheme = () => {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : prefersDark.matches;
+};
 
 function lighting() {
   if (!s.frame) return "none";
@@ -168,6 +181,7 @@ function handle(m) {
       if (s.alert.update(s.frame, "live", s.talking, s.frameAt)) {
         s.alertAt = s.frameAt;
         navigator.vibrate?.([30, 60, 30]);
+        announce("another agent needs you");
       }
       break;
     }
@@ -176,17 +190,33 @@ function handle(m) {
       if (!s.frame || a.seq !== s.frame.seq) break; // only alongside its own state
       s.agents = a;
       s.agentsAt = Date.now();
+      if (a.focus != null) {
+        const said = `${L.agentName(a, a.focus)}, ${L.shortWords[a.agents[a.focus].s]}`;
+        if (a.agents[a.focus].pane !== s.announced) announce(said);
+        s.announced = a.agents[a.focus].pane;
+      }
       break;
     }
     case "ack": {
       const key = s.inFlight.get(m.id);
       if (key === undefined) return;
       s.inFlight.delete(m.id);
+      const sent = s.sentFor.get(m.id);
+      s.sentFor.delete(m.id);
       s.flashes.set(key, { ok: m.ok === true, at: Date.now() });
       if (m.ok !== true) show(L.ackReason(m));
+      else if (sent && answered[sent.action]) show(`${answered[sent.action]} · ${sent.name}`, { tone: "done", ms: confirmFor });
       break;
     }
   }
+}
+
+// Reads text out to screen readers through the polite live region. The
+// same text twice in a row is still read: the region is cleared first.
+function announce(text) {
+  const r = $("live");
+  r.textContent = "";
+  setTimeout(() => { r.textContent = text; }, 50);
 }
 
 function beat() {
@@ -194,8 +224,9 @@ function beat() {
   if (s.beats.length > 24) s.beats.splice(0, s.beats.length - 24);
 }
 
-function show(text) {
-  s.notice = { text, until: Date.now() + noticeFor };
+function show(text, { tone = "notice", ms = noticeFor } = {}) {
+  s.notice = { text, tone, until: Date.now() + ms };
+  announce(text);
 }
 
 // Stale: nothing heard for pingStale. Close and reconnect.
@@ -229,6 +260,7 @@ function perform(action, key, opts = {}) {
   const msg = L.actionMessage(s.nextID, action, s.frame?.fpane, opts);
   if (!msg) return fail("no agent focused");
   s.inFlight.set(s.nextID, key);
+  if (answered[action]) s.sentFor.set(s.nextID, { action, name: focusName(s.frame, s.agents) ?? "agent" });
   s.nextID++;
   s.ws.send(JSON.stringify(msg));
   navigator.vibrate?.(8);
@@ -277,13 +309,16 @@ function build() {
   $("agents-close").addEventListener("click", closeSheet);
 
   const grid = $("drive");
-  drive.forEach((spec, i) => {
+  drive.forEach((spec) => {
     const b = layers(el("button", "face key"));
-    b.innerHTML += `<span class="idx">${String(i + 1).padStart(2, "0")}</span><span class="led"></span><span class="legend">${spec.legend}</span>`;
+    b.innerHTML += `${hint(spec)}<span class="led"></span><span class="legend">${spec.legend}</span>${spec.hold ? `<span class="hold"></span>` : ""}`;
     b.setAttribute("aria-label", spec.name);
-    if (spec.id === "talk") b.addEventListener("click", () => (s.talking ? closeTalk() : openTalk()));
-    else b.addEventListener("click", () => perform(spec.action, spec.id));
-    press(b, spec.id);
+    if (spec.hold) holdKey(b, spec);
+    else {
+      if (spec.id === "talk") b.addEventListener("click", () => (s.talking ? closeTalk() : openTalk()));
+      else b.addEventListener("click", () => perform(spec.action, spec.id));
+      press(b, spec.id);
+    }
     grid.append(b);
     keys.set(spec.id, { el: b, spec });
   });
@@ -301,6 +336,51 @@ function build() {
     row.append(b);
     keys.set(spec.id, { el: b, spec });
   }
+}
+
+// A key's corner hint: its shortcut letter where there's a keyboard (and
+// only when the legend doesn't already say it), "hold" on a hold key.
+function hint(spec) {
+  if (spec.hold) return `<span class="idx cap">${keyboardish ? `hold ${spec.key}` : "hold"}</span>`;
+  if (!spec.key || spec.key.length !== 1) return "";
+  return `<span class="idx" aria-hidden="true">${spec.key}</span>`;
+}
+
+// always sends only after a 400 ms hold, its bar filling meanwhile. Lifting
+// early, or keyboard activation that can't hold, explains instead. The hold
+// ends cleanly when the browser takes the pointer or the window blurs.
+const holds = new Map(); // id -> cancel()
+function holdKey(b, spec) {
+  let timer = null;
+  const end = () => {
+    clearTimeout(timer);
+    timer = null;
+    b.classList.remove("holding");
+    s.pressed.delete(spec.id);
+  };
+  const start = () => {
+    if (timer) return;
+    s.pressed.add(spec.id);
+    b.classList.add("holding");
+    timer = setTimeout(() => { end(); perform(spec.action, spec.id); }, holdFor);
+  };
+  const early = () => {
+    if (!timer) return;
+    end();
+    show(`hold ${spec.legend} to approve`);
+  };
+  b.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try { b.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
+    start();
+  });
+  b.addEventListener("pointerup", early);
+  for (const t of ["pointercancel", "lostpointercapture"]) b.addEventListener(t, end);
+  addEventListener("blur", end);
+  b.addEventListener("click", (e) => { if (e.detail === 0) show(`hold ${spec.key} to approve ${spec.legend}`); });
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+  holds.set(spec.id, { start, early, end });
 }
 
 // Long legends shrink to fit their key, down to 60%.
@@ -428,28 +508,37 @@ function render() {
   $("link").style.setProperty("--link-color", lc);
   setText($("link-word"), lw);
   setText($("host"), s.hello?.host ?? location.hostname.split(".")[0]);
-  setText($("space"), live && f.space ? f.space : "");
 
+  // The focused agent: "infra·1" from the agents message; "a+"/"a2" or
+  // "--" without it. Its words are the tiles' words ("needs you").
   const slot = live ? L.slotName(f) : null;
-  const fi = live && s.agents?.focus != null ? s.agents.focus : null;
-  setText($("hero"), fi !== null ? String(s.agents.agents[fi].n) : slot ?? "--");
+  const fa = live && s.agents?.focus != null ? s.agents.agents[s.agents.focus] : null;
+  const hero = $("hero");
+  setText(hero.querySelector(".sp"), fa ? L.spaceName(s.agents, fa.sp) : slot ?? "--");
+  setText(hero.querySelector(".no"), fa ? `·${fa.n}` : "");
   const hg = live && f.fstate ? L.slotGlow(f.fstate) : null;
-  $("hero").style.setProperty("--hero-color", hg ? (hg.hue === "gray" ? "#e5e5e5" : colors[hg.hue]) : "rgb(229 229 229 / .5)");
+  const hc = hg ? (hg.hue === "gray" ? "#e5e5e5" : colors[hg.hue]) : "rgb(229 229 229 / .6)";
+  hero.style.setProperty("--hero-color", hc);
 
   let words = L.status(f, link, elapsed);
-  const fw = live ? L.focusedWait(f, elapsed) : null;
-  if (slot && words.startsWith(slot + " ")) {
+  let fw = live ? L.focusedWait(f, elapsed) : null;
+  if (fa) {
+    words = L.shortWords[fa.s];
+    fw = L.agentWait(fa, (now - s.agentsAt) / 1000);
+  } else if (slot && words.startsWith(slot + " ")) {
     words = words.slice(slot.length + 1);
     if (fw !== null) words = words.slice(0, -(L.wait(fw).length + 1));
   } else if (s.phase === "unreachable") words = "tally offline";
   setText($("state"), words);
+  $("wait").style.setProperty("--wait-color", fa?.s === "G" ? colors.green : colors.amber);
 
   const detail = $("detail");
   if (s.notice && s.notice.until > now) {
-    detail.classList.add("notice");
+    detail.classList.toggle("notice", s.notice.tone === "notice");
+    detail.classList.toggle("done", s.notice.tone === "done");
     setText(detail, s.notice.text);
   } else {
-    detail.classList.remove("notice");
+    detail.classList.remove("notice", "done");
     setText(detail, nextText(live ? s.agents : null, now) ?? detailText());
   }
   setText($("wait"), fw !== null ? L.wait(fw) : "");
@@ -477,7 +566,7 @@ function render() {
     setText(t.querySelector(".tw"), w !== null ? L.wait(w) : "");
     setText(t.querySelector(".word"), a ? L.shortWords[a.s] : p === 0 && list ? "nothing waiting" : "—");
     const extra = p === upNextSize - 1 && list ? list.queue.length - upNextSize : 0;
-    setText(t.querySelector(".more"), extra > 0 ? `+${extra}` : "");
+    setText(t.querySelector(".more"), extra > 0 ? `+${extra} more` : "");
     t.setAttribute("aria-label", a
       ? `${L.agentName(list, i)}, ${L.shortWords[a.s]}${w !== null ? `, ${L.wait(w)}` : ""}${look.focused ? ", focused" : ""}`
       : "nothing waiting");
@@ -491,7 +580,7 @@ function render() {
   r.classList.toggle("below", r.scrollTop + r.clientHeight < r.scrollHeight - 1);
   if (!$("agents-sheet").hidden) {
     renderRoster($("roster-sheet"), list, f, link, now, rm, connected);
-    setText($("sheet-summary"), list ? L.upNextSummary(list) : "");
+    setText($("sheet-summary"), list ? `· ${L.upNextSummary(list)}` : "");
     setText($("sheet-more"), list?.more ? `${list.more} more agents than tally lists` : "");
   }
 
@@ -508,9 +597,11 @@ function render() {
     b.classList.toggle("recording", recording);
     b.classList.toggle("pressed", s.pressed.has(spec.id));
     b.classList.toggle("disabled", !connected);
+    b.setAttribute("aria-disabled", String(!connected));
     let ink = glow ? "var(--ink)" : "var(--legend)";
     if (lit) ink = inkOn(glow.hue);
-    if (flash === "error" || recording) ink = "#ffffff";
+    if (flash === "error") ink = "#ffffff";
+    if (recording) ink = "#0f0e12";
     if (flash === "ok") ink = "#0f0e12";
     b.style.setProperty("--key-ink", ink);
     let led = "rgb(118 118 118 / .35)";
@@ -530,7 +621,10 @@ function render() {
 // A tile or chip: its glow, flash, focus outline and ink.
 function paintFace(e, look, now, rm, flash, filled) {
   const amount = look.glow ? L.intensity(look.glow, now, rm) * look.emphasis : 0;
-  const hot = look.glow && amount > 0.45 && look.glow.hue !== "gray";
+  // Light ink once the glow covers the face: past 45% over the dark theme's
+  // keys, but only past 80% over the light theme's, where a weaker glow is
+  // still a pale face.
+  const hot = look.glow && amount > (darkTheme() ? 0.45 : 0.8) && look.glow.hue !== "gray";
   const ink = flash === "ok" ? "#0f0e12" : flash === "error" ? "#ffffff" : hot ? inkOn(look.glow.hue) : filled ? "var(--ink)" : "var(--legend)";
   e.classList.toggle("empty", !filled);
   e.classList.toggle("focused", look.focused);
@@ -542,12 +636,18 @@ function paintFace(e, look, now, rm, flash, filled) {
 // Draws the roster into box: a row per space, a chip per agent. Rows and
 // chips are rebuilt only when the agents or spaces change.
 function renderRoster(box, list, f, link, now, rm, connected) {
-  const rows = L.roster(list);
-  const shape = JSON.stringify(rows.map((r) => [r.name, r.agents.map((i) => list.agents[i].pane)]));
+  const all = L.roster(list);
+  // On the pad, as many lines as --rows allows; spaces past them fold into
+  // one last line. The sheet shows every space.
+  const lines = box.classList.contains("big") ? Infinity : Number(getComputedStyle(box).getPropertyValue("--rows")) || 3;
+  const fold = all.length > lines;
+  const rows = fold ? all.slice(0, lines - 1) : all;
+  const hidden = fold ? all.slice(lines - 1) : [];
+  const shape = JSON.stringify([fold, rows.map((r) => [r.name, r.agents.map((i) => list.agents[i].pane)])]);
   if (box.dataset.shape !== shape) {
     box.dataset.shape = shape;
     box.replaceChildren();
-    if (!rows.length) box.append(el("div", "empty-note", list ? "no agents" : "—"));
+    if (!all.length) box.append(el("div", "empty-note", list ? "no agents" : "—"));
     for (const r of rows) {
       const row = el("div", "space-row");
       const name = el("span", "sp-name");
@@ -567,6 +667,29 @@ function renderRoster(box, list, f, link, now, rm, connected) {
       row.append(name, chips);
       box.append(row);
     }
+    if (fold) {
+      const more = el("button", "hidden-row");
+      more.innerHTML = `<i></i><span class="what"></span><span class="go">all ▸</span>`;
+      more.addEventListener("click", openSheet);
+      box.append(more);
+    }
+  }
+  if (fold) {
+    // What the folded spaces hold, so a waiting agent there isn't invisible.
+    let n = 0, g = 0, count = 0;
+    for (const r of hidden) for (const i of r.agents) {
+      count++;
+      if (list.agents[i].s === "N") n++;
+      else if (list.agents[i].s === "G") g++;
+    }
+    const parts = [`${hidden.length}${rows.length ? " more" : ""} space${hidden.length === 1 ? "" : "s"}`];
+    if (n) parts.push(`${n} need${n === 1 ? "s" : ""} you`);
+    if (g) parts.push(`${g} done`);
+    if (!n && !g) parts.push(`${count} agent${count === 1 ? "" : "s"}`);
+    const more = box.querySelector(".hidden-row");
+    setText(more.querySelector(".what"), parts.join(" · "));
+    more.style.setProperty("--dot", n ? colors.amber : g ? colors.green : "transparent");
+    more.setAttribute("aria-label", `${parts.join(", ")}. show every agent`);
   }
   for (const c of box.querySelectorAll(".chip")) {
     const i = Number(c.dataset.i);
@@ -585,23 +708,46 @@ function focusName(f, list) {
   return L.slotName(f);
 }
 
-// "next: tally·2 waiting 5m": who to look at after the focused agent.
+// "next: tally·2 5m": who to look at after the focused agent.
 function nextText(list, now) {
   const i = L.nextUp(list);
   if (i === null) return null;
   const a = list.agents[i];
   const w = L.agentWait(a, (now - s.agentsAt) / 1000);
-  const what = a.s === "N" ? "waiting" : "done";
-  return `next: ${L.agentName(list, i)} ${what}${w !== null ? ` ${L.wait(w)}` : ""}`;
+  // The queue holds only blocked and done agents: name done ones, and keep
+  // the wait, which a narrow screen must not cut off.
+  return `next: ${L.agentName(list, i)}${a.s === "G" ? " done" : ""}${w !== null ? ` ${L.wait(w)}` : ""}`;
+}
+
+// Sheets are modal dialogs: focus moves in, Tab stays inside, and closing
+// puts focus back where it was.
+let returnFocus = null;
+function openDialog(sheet, first) {
+  returnFocus = document.activeElement;
+  sheet.hidden = false;
+  first.focus();
+}
+function closeDialog(sheet) {
+  sheet.hidden = true;
+  returnFocus?.focus?.();
+  returnFocus = null;
+}
+function trapTab(e, sheet) {
+  if (e.key !== "Tab") return;
+  const f = [...sheet.querySelectorAll("button, input, [href]")].filter((x) => !x.disabled && x.offsetParent !== null);
+  if (!f.length) return;
+  const [a, z] = [f[0], f[f.length - 1]];
+  if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+  else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
 }
 
 function openSheet() {
-  $("agents-sheet").hidden = false;
   $("roster-sheet").dataset.shape = ""; // draw fresh
+  openDialog($("agents-sheet"), $("agents-close"));
 }
 
 function closeSheet() {
-  $("agents-sheet").hidden = true;
+  closeDialog($("agents-sheet"));
 }
 
 function via() {
@@ -683,8 +829,8 @@ function settings() {
   awake.checked = store("keepAwake", true);
   awake.addEventListener("change", () => { save("keepAwake", awake.checked); wake(); });
   if (!("wakeLock" in navigator)) $("s-awake-note").textContent = "this browser can't keep the screen on.";
-  $("settings-open").addEventListener("click", () => { $("settings").hidden = false; renderSettings(); });
-  $("settings-close").addEventListener("click", () => { $("settings").hidden = true; });
+  $("settings-open").addEventListener("click", () => { openDialog($("settings"), $("settings-close")); renderSettings(); });
+  $("settings-close").addEventListener("click", () => closeDialog($("settings")));
 }
 
 // --- Home screen ---------------------------------------------------------------
@@ -741,7 +887,7 @@ function install() {
   }
   $("install-later").addEventListener("click", hideInstall);
   $("install-ok").addEventListener("click", hideInstall);
-  $("s-install").addEventListener("click", () => { $("settings").hidden = true; showInstall(); });
+  $("s-install").addEventListener("click", () => { closeDialog($("settings")); showInstall(); });
   // First run in a browser tab: recommend the home screen once.
   if (!store("installSeen", false)) setTimeout(showInstall, 800);
 }
@@ -755,11 +901,13 @@ function keyboard() {
       return;
     }
     if (!$("settings").hidden) {
-      if (e.key === "Escape") $("settings").hidden = true;
+      if (e.key === "Escape") closeDialog($("settings"));
+      trapTab(e, $("settings"));
       return;
     }
     if (!$("agents-sheet").hidden) {
       if (e.key === "Escape") closeSheet();
+      trapTab(e, $("agents-sheet"));
       return;
     }
     if (s.talking) {
@@ -776,10 +924,15 @@ function keyboard() {
     for (const { spec } of keys.values()) {
       if (spec.key && spec.key === e.key) {
         e.preventDefault();
-        perform(spec.action, spec.id);
+        if (spec.hold) holds.get(spec.id).start();
+        else perform(spec.action, spec.id);
         return;
       }
     }
+  });
+  // A held key confirms on its timer; let go early and it explains.
+  addEventListener("keyup", (e) => {
+    for (const [id, h] of holds) if (keys.get(id).spec.key === e.key) h.early();
   });
 }
 
