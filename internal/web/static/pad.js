@@ -348,8 +348,10 @@ function hint(spec) {
 
 // always sends only after a 400 ms hold, its bar filling meanwhile. Lifting
 // early, or keyboard activation that can't hold, explains instead. The hold
-// ends cleanly when the browser takes the pointer or the window blurs.
-const holds = new Map(); // id -> cancel()
+// ends cleanly when the browser takes the pointer or the window blurs. It
+// answers the agent focused when it began: if focus moves during the hold,
+// nothing is sent, so a lasting approval never lands on an agent unseen.
+const holds = new Map(); // id -> {start, early, end}
 function holdKey(b, spec) {
   let timer = null;
   const end = () => {
@@ -362,7 +364,16 @@ function holdKey(b, spec) {
     if (timer) return;
     s.pressed.add(spec.id);
     b.classList.add("holding");
-    timer = setTimeout(() => { end(); perform(spec.action, spec.id); }, holdFor);
+    const pane = s.frame?.fpane ?? null;
+    timer = setTimeout(() => {
+      end();
+      if ((s.frame?.fpane ?? null) !== pane) {
+        s.flashes.set(spec.id, { ok: false, at: Date.now() });
+        show("not sent: focus moved");
+        return;
+      }
+      perform(spec.action, spec.id);
+    }, holdFor);
   };
   const early = () => {
     if (!timer) return;
@@ -545,7 +556,9 @@ function render() {
   trace(now, connected);
 
   // Up next
-  const list = live ? s.agents : null;
+  // The last list stays while the link isn't live: queueTile and chip give
+  // it no glow and the strip dims, so the agents are still there to read.
+  const list = s.agents;
   const aElapsed = (now - s.agentsAt) / 1000;
   const dimmed = L.stripDimmed(f, link) && f !== null;
   $("next").classList.toggle("dimmed", dimmed);
@@ -577,7 +590,6 @@ function render() {
   setText($("roster-open"), list ? `${n === 1 ? "1 agent" : `${n} agents`} · all ▸` : "all ▸");
   const r = $("roster");
   renderRoster(r, list, f, link, now, rm, connected);
-  r.classList.toggle("below", r.scrollTop + r.clientHeight < r.scrollHeight - 1);
   if (!$("agents-sheet").hidden) {
     renderRoster($("roster-sheet"), list, f, link, now, rm, connected);
     setText($("sheet-summary"), list ? `· ${L.upNextSummary(list)}` : "");
@@ -894,6 +906,11 @@ function install() {
 
 // --- Keyboard ------------------------------------------------------------------
 
+// Whether the focused element got focus from a pointer press.
+let focusByPointer = false, pointerAt = 0;
+addEventListener("pointerdown", () => { pointerAt = Date.now(); }, true);
+addEventListener("focusin", () => { focusByPointer = Date.now() - pointerAt < 1000; }, true);
+
 function keyboard() {
   addEventListener("keydown", (e) => {
     if (!$("install").hidden) {
@@ -918,6 +935,11 @@ function keyboard() {
     // 1-4 the up-next tiles, 0 or space the queue's head, [ and ] the
     // previous and next agent in sidebar order.
     if (/^[1-4]$/.test(e.key)) { e.preventDefault(); focusPane(tilePane[Number(e.key) - 1]); return; }
+    // Space on a control reached without a pointer (a screen reader's
+    // cursor, say) presses that control, as it should. A button that holds
+    // focus only because it was clicked doesn't count, or Space would press
+    // yes again; :focus-visible can't tell, since a key press sets it.
+    if (e.key === " " && !focusByPointer && document.activeElement?.matches?.("button, input")) return;
     if (e.key === "0" || e.key === " ") { e.preventDefault(); focusPane(tilePane[0]); return; }
     if (e.key === "[" || e.key === "]") { e.preventDefault(); perform(e.key === "]" ? "next_agent" : "prev_agent", "swipe"); return; }
     if (e.key === "t") { e.preventDefault(); openTalk(); return; }
