@@ -1,6 +1,6 @@
 # Many agents: the up-next queue and the roster
 
-Status: plan. Steps 1 to 3 (the queue, the agents message and `focus_pane`) are built.
+Status: plan. Steps 1 to 4 (the queue, the agents message, `focus_pane` and the browser pad) are built; docs, site and the phone client remain.
 
 tally was shaped around the herdr TUI and a MacroPad with six agent keys. Slot n is the sidebar's nth agent, protocol v3 carries six slots, and anything past slot 6 is only a count in `overflow`. With herdr-core and the Herdr app, a working day is often 10 to 30 agents across several spaces and machines. On the browser pad that means:
 
@@ -124,7 +124,7 @@ Each step is a PR that leaves everything green.
 1. **Host: queue and done-since** (built). `Tracker` keeps done-since. `slots.Queue(snapshot, tracked, now) []int` is a pure function, with table tests for order, ties, unknown times, and agents entering and leaving. `focus_attention` stays as is.
 2. **Host: the `agents` message** (built). `slots.AgentsV3` builds it from `State` (which now carries every space's label) and `Tracked`. `remote` sends it after every `state` to subscribed sessions, `seq` included, and after the offline frame. Tests: the spec example as a golden, agents past the slots, the 128-agent cap and `more`, both worst-case sizes, labels cleaned and capped, subscribe and the change check over a real session, and the fixture privacy check. `docs/protocol-v3.md` documents it. The existing herdr-core fixture (eight agents over several spaces) covers the decoder path; a bigger one with a connected machine still needs a live capture to scrub.
 3. **Host: `focus_pane`** (built). It's in the FLEET table with target validation, tested against `Recorder`, `CoreRecorder` and a live session, and `tally act focus_pane --target` runs it. The protocol doc's action table lists it.
-4. **Browser pad.** The up-next and agents sections, the roster sheet, the header's `next:` line, the keyboard changes and the old-host fallback, with lighting functions and their tests. Check by eye against a scratch `HOME` (read-only against live herdr: this needs no writes), on a phone-sized and a short screen, and with `prefers-reduced-motion`.
+4. **Browser pad** (built). The up-next and agents sections, the roster sheet, the header's `next:` line and the keyboard changes, with lighting functions and their tests. Checked by eye against a fake socket with 15 agents in four spaces, from 568 to 932 px tall, in light and dark, with `prefers-reduced-motion`. As built, it differs from the sketch above in four ways. The up-next grid stays 2×2 when the queue is short, so nothing moves under a finger. `+N` sits on the fourth tile, which still focuses its own agent, and `all ▸` opens the sheet. There's no old-host fallback, since the page is embedded in the binary that serves it. Below 700 px the roster shows one row.
 5. **Docs and site.** `browser-pad.md` (keyboard, layout), the README's browser pad section and screenshot, `site/index.html` ("Six tiles mirror…"), and `tally-macropad.md`'s note that clients beyond the pad aren't limited to six.
 6. **The phone client**, per decision 4.
 

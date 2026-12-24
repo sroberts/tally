@@ -5,7 +5,7 @@ A pad for the phone's home screen, served as a web page by `tally serve --web`. 
 ## Shape
 
 - `internal/web` serves HTTPS on `:47825` (`--web-listen`), TLS 1.3 only like the phones' listener. A request gets 10 s to arrive and 30 s for its response; the `/ws` WebSocket is exempt, since upgrading clears the connection's deadlines. The page is `internal/web/static/`, embedded in the binary: `index.html`, `pad.css`, `pad.js` and `lighting.js`, with no build step and no third-party code.
-- The page opens `wss://<host>/ws` and speaks protocol v3 (`docs/protocol-v3.md`) minus the `auth` message: the sign-in cookie is the auth, checked before the upgrade. tally answers `hello` then `state`, as for any v3 client.
+- The page opens `wss://<host>/ws` and speaks protocol v3 (`docs/protocol-v3.md`) minus the `auth` message: the sign-in cookie is the auth, checked before the upgrade. tally answers `hello` then `state`, as for any v3 client. The page then sends `subscribe` for `agents` messages, which list every agent rather than six slots.
 - `/ws` hands the socket to `remote.Server.Attach`, so a browser session is an ordinary v3 session: the same action table, the same herdr write allowlist, one action at a time, acks, a state frame on change and every 5 s. `--web` works without `--remote`; the remote server is built either way and only listens with `--remote`.
 
 ## Sign-in
@@ -43,7 +43,8 @@ The listener binds every interface by default, so on the LAN the page is reachab
 - The page fills exactly the visible height (`100dvh`, so Safari's toolbars count) and the DRIVE rows share what's left, 44 to 96 px each, with smaller tiles on short screens; it scrolls only when even that doesn't fit.
 - On first run in a browser tab it recommends the home screen once; settings has the same button later.
 - Browsers can't send WebSocket pings, so the page treats 8 s without a message as stale (tally sends state every 5 s) and reconnects with backoff, immediately when the page becomes visible again. The header trace shows state frames only.
-- Keyboard: each key's letter (Esc, Tab and Return included), the arrows, `1`–`6` for slots, `0` for ATTN, `t` for TALK, and `N`/`R` (shifted) for NEW and RESUME, since browsers keep ⌘N and ⌘R.
+- Picking an agent (`docs/design/many-agents.md`): **up next** is four tiles in a fixed 2×2 grid, the first four of the host's queue (blocked longest first, then done longest first), so a tile never moves because the grid changed size; the fourth shows `+N` for the rest. **Agents** is the roster: a row per space, a chip per agent numbered by its place in the space, three rows on tall screens, two below 760 px and one below 700 px, scrolling inside with the last row faded when more are hidden. `all ▸` opens a sheet with every space and 44 px chips, and picking there closes it. Tiles and chips send `focus_pane` with the pane they showed. Agents are named `space·n` (`tally·2`); the header's readout shows `n` with the space in the top row, and its detail line names the next agent in the queue (`next: tally·2 waiting 5m`). There is no ATTN tile: the queue's head does that job. The pad still scrolls on screens shorter than about 640 px.
+- Keyboard: each key's letter (Esc, Tab and Return included), the arrows, `1`–`4` for the up-next tiles, `0` or Space for the queue's head, `[`/`]` for the previous and next agent, `t` for TALK, and `N`/`R` (shifted) for NEW and RESUME, since browsers keep ⌘N and ⌘R.
 
 ## Lighting
 

@@ -89,10 +89,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   margin: 0 auto;
   --tile: 58px;
   --tool: 52px;
+  --chip: 36px;
+  --rows: 3; /* roster rows shown; the sheet has the rest */
   --gap: var(--sm);
 }
-@media (max-height: 760px) { .pad { --tile: 50px; --tool: 44px; --gap: var(--s); } }
-@media (max-height: 640px) { .pad { --tile: 44px; --tool: 40px; } }
+@media (max-height: 760px) { .pad { --tile: 50px; --tool: 44px; --chip: 32px; --rows: 2; --gap: var(--s); } }
+@media (max-height: 700px) { .pad { --tile: 44px; --rows: 1; } }
+@media (max-height: 640px) { .pad { --tool: 40px; --chip: 30px; } }
 
 .body {
   flex: 1 0 auto;
@@ -143,7 +146,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .section .rule { flex: 1; height: 1px; background: var(--hairline); align-self: center; transform: translateY(1px); }
 .section .x { color: var(--ink2); font-variant-numeric: tabular-nums; }
 
-/* --- Faces: tiles, badges, keys ----------------------------------------- */
+/* --- Faces: tiles, chips, keys ------------------------------------------ */
 
 .face { position: relative; border-radius: var(--radius); overflow: hidden; }
 .face > .g, .face > .f { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
@@ -151,23 +154,51 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .face::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); border: .5px solid var(--hairline); pointer-events: none; }
 @media (max-resolution: 1.5dppx) { .face::after { border-width: 1px; } }
 
-.fleet { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: var(--tile); gap: var(--s); flex-shrink: 0; }
-.fleet.dimmed { opacity: .4; }
+.next { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, var(--tile)); gap: var(--s); flex-shrink: 0; }
+.next.dimmed, .roster.dimmed { opacity: .4; }
 
 .tile { display: block; width: 100%; height: 100%; text-align: left; background: rgb(var(--key) / .6); color: var(--tile-ink, var(--ink)); transition: transform 80ms linear, filter 80ms linear; }
 .tile.empty { background: rgb(var(--key) / .35); }
 .tile.focused::after { border: 2px solid var(--ink); }
-.tile .in, .badge .in { position: absolute; inset: 0; padding: var(--s); display: flex; flex-direction: column; justify-content: space-between; }
+.tile .in { position: absolute; inset: 0; padding: var(--s); display: flex; flex-direction: column; justify-content: space-between; }
 .tile .head { display: flex; justify-content: space-between; align-items: baseline; }
-.tile .name { font: 15px var(--mono); }
+.tile .name { font: 15px var(--mono); display: flex; min-width: 0; }
+.tile .name .sp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tile .name .no { flex-shrink: 0; }
+.tile .head { gap: var(--s); }
+.tile .tw { flex-shrink: 0; }
+.tile .foot { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s); min-width: 0; line-height: 1.2; }
+.tile .more { font: 11px var(--mono); opacity: .85; flex-shrink: 0; }
+.tile .name { line-height: 1.2; }
+@media (max-height: 700px) { .next .tile .in { padding: 6px var(--s); } }
+.tile.empty .word { opacity: .5; }
 .tile .tw { font: 11px var(--mono); font-variant-numeric: tabular-nums; }
-.tile .word, .badge .title { font-size: 11px; letter-spacing: .5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .word { font-size: 11px; letter-spacing: .5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile:active, .tile.pressed { transform: translateY(1px); filter: brightness(.92); }
 
-.badge { background: var(--key-dark); color: var(--badge-ink, var(--screen-ink)); width: 100%; height: 100%; text-align: left; display: block; }
-.badge .value { font: 300 20px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--value-color, inherit); }
-.badge.quiet { opacity: .5; }
-.badge.more { cursor: default; }
+/* The roster: a row per space, a chip per agent, numbered by its place. */
+.roster { display: flex; flex-direction: column; gap: var(--xs); flex-shrink: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  max-height: calc(var(--chip) * var(--rows) + var(--xs) * (var(--rows) - 1)); }
+.roster::-webkit-scrollbar { display: none; }
+/* More rows below: the last one fades, so a hidden space doesn't look absent. */
+.roster.below { -webkit-mask-image: linear-gradient(#000 calc(100% - var(--chip) * .6), transparent); mask-image: linear-gradient(#000 calc(100% - var(--chip) * .6), transparent); }
+.roster .empty-note { font: 11px var(--mono); color: var(--ink2); line-height: var(--chip); }
+.space-row { display: flex; align-items: center; gap: var(--s); min-width: 0; height: var(--chip); flex-shrink: 0; }
+.space-row .sp-name { width: 76px; flex-shrink: 0; font: 11px var(--mono); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; gap: var(--xs); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; flex: 1; min-width: 0; height: 100%; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { width: var(--chip); height: var(--chip); flex-shrink: 0; background: rgb(var(--key) / .6); color: var(--tile-ink, var(--ink));
+  display: flex; align-items: center; justify-content: center; font: 13px var(--mono); font-variant-numeric: tabular-nums; }
+.chip > span { position: relative; }
+.chip.focused::after { border: 2px solid var(--ink); }
+.chip:active { filter: brightness(.92); }
+.roster.big { --chip: 44px; max-height: none; overflow: visible; padding: var(--sm); gap: var(--s); }
+.roster.big .space-row { height: auto; align-items: flex-start; }
+.roster.big .sp-name { line-height: 44px; font-size: 12px; }
+.roster.big .chips { flex-wrap: wrap; overflow: visible; }
+.section .all { font-size: 11px; letter-spacing: .5px; color: var(--ink2); padding: var(--xs) 0 var(--xs) var(--s); margin: calc(var(--xs) * -1) 0; }
+.mhead .x { margin-left: auto; font-size: 11px; color: var(--ink2); }
+
 
 .drive-wrap { position: relative; flex: 1 1 0; display: flex; min-height: calc(44px * 4 + var(--s) * 3); max-height: calc(96px * 4 + var(--s) * 3); }
 .drive { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: var(--s); }

@@ -42,10 +42,13 @@
   </header>
 
   <div class="body">
-    <div class="section"><span class="n">01</span><span class="t">fleet</span><span class="rule"></span><span class="x" id="fleet-trailing"></span></div>
-    <div class="fleet" id="fleet" role="group" aria-label="agents"></div>
+    <div class="section"><span class="n">01</span><span class="t">up next</span><span class="rule"></span><span class="x" id="next-trailing"></span></div>
+    <div class="next" id="next" role="group" aria-label="up next"></div>
 
-    <div class="section"><span class="n">02</span><span class="t">drive</span><span class="rule"></span><span class="x" id="drive-trailing"></span></div>
+    <div class="section"><span class="n">02</span><span class="t">agents</span><span class="rule"></span><button class="x all" id="roster-open" aria-label="every agent"></button></div>
+    <div class="roster" id="roster" role="group" aria-label="agents"></div>
+
+    <div class="section"><span class="n">03</span><span class="t">drive</span><span class="rule"></span><span class="x" id="drive-trailing"></span></div>
     <div class="drive-wrap">
       <div class="drive" id="drive"></div>
       <form class="talk" id="talk" hidden>
@@ -60,11 +63,20 @@
       </form>
     </div>
 
-    <div class="section"><span class="n">03</span><span class="t">tools</span><span class="rule"></span></div>
+    <div class="section"><span class="n">04</span><span class="t">tools</span><span class="rule"></span></div>
     <div class="tools" id="tools"></div>
   </div>
   <div class="alert" id="alert" hidden></div>
 </main>
+
+<section class="sheet" id="agents-sheet" hidden aria-label="every agent">
+  <div class="strip"><span class="code">agt</span><span class="t">every agent</span><button id="agents-close" class="done">done</button></div>
+  <div class="module">
+    <div class="mhead"><span class="n">01</span><span class="t">by space</span><span class="x" id="sheet-summary"></span></div>
+    <div class="roster big" id="roster-sheet"></div>
+  </div>
+  <p class="note" id="sheet-more"></p>
+</section>
 
 <section class="sheet" id="settings" hidden aria-label="settings">
   <div class="strip"><span class="code">set</span><span class="t">settings</span><button id="settings-close" class="done">done</button></div>

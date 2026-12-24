@@ -46,6 +46,8 @@ const s = {
   why: "",
   frame: null,
   frameAt: 0,
+  agents: null, // the agents message that goes with frame (same seq)
+  agentsAt: 0,
   hello: null,
   ws: null,
   nextID: 1,
@@ -153,16 +155,27 @@ function handle(m) {
     case "hello":
       s.hello = m;
       s.backoff = 0;
+      // Ask for every agent, not just the six slots.
+      s.ws?.send(JSON.stringify({ t: "subscribe", agents: true }));
       break;
     case "state": {
       s.backoff = 0;
       s.frame = L.parseFrame(m);
       s.frameAt = Date.now();
+      // Its agents message follows at once; until then the last one stands,
+      // so the roster doesn't blank (and lose its scroll) between the two.
       beat();
       if (s.alert.update(s.frame, "live", s.talking, s.frameAt)) {
         s.alertAt = s.frameAt;
         navigator.vibrate?.([30, 60, 30]);
       }
+      break;
+    }
+    case "agents": {
+      const a = L.parseAgents(m);
+      if (!s.frame || a.seq !== s.frame.seq) break; // only alongside its own state
+      s.agents = a;
+      s.agentsAt = Date.now();
       break;
     }
     case "ack": {
@@ -221,6 +234,13 @@ function perform(action, key, opts = {}) {
   navigator.vibrate?.(8);
 }
 
+// Focuses the agent in pane, the one a tile or chip showed. The flash key is
+// the pane, so its tile and chip flash together.
+function focusPane(pane) {
+  if (!pane) return;
+  perform("focus_pane", `pane:${pane}`, { pane });
+}
+
 // --- Build ---------------------------------------------------------------------
 
 function el(tag, cls, html) {
@@ -235,31 +255,26 @@ function layers(e) {
   return e;
 }
 
-const tiles = [];
+const tiles = []; // the up-next tiles
 const keys = new Map(); // id -> {el, spec}
+const upNextSize = 4;
+
+// The pane each up-next tile showed when last drawn: a tap focuses that
+// agent, even if the queue moved since.
+const tilePane = [];
 
 function build() {
-  const fleet = $("fleet");
-  const tileEl = (n) => {
+  const next = $("next");
+  for (let p = 0; p < upNextSize; p++) {
     const b = layers(el("button", "face tile empty"));
-    b.innerHTML += `<span class="in"><span class="head"><span class="name">a${n + 1}</span><span class="tw"></span></span><span class="word">—</span></span>`;
-    b.setAttribute("aria-label", `agent ${n + 1}`);
-    b.addEventListener("click", () => perform("focus_slot", `slot${n + 1}`, { slot: n + 1 }));
-    tiles[n] = b;
-    return b;
-  };
-  for (let n = 0; n < 3; n++) fleet.append(tileEl(n));
-  const attn = layers(el("button", "face badge attn"));
-  attn.innerHTML += `<span class="in"><span class="title">attn</span><span class="value">0</span></span>`;
-  attn.setAttribute("aria-label", "attention");
-  attn.addEventListener("click", () => perform("focus_attention", "attn"));
-  fleet.append(attn);
-  for (let n = 3; n < 6; n++) fleet.append(tileEl(n));
-  const more = layers(el("div", "face badge more quiet"));
-  more.innerHTML += `<span class="in"><span class="title">more</span><span class="value">+0</span></span>`;
-  more.setAttribute("aria-label", "more agents");
-  fleet.append(more);
-  swipe(fleet);
+    b.innerHTML += `<span class="in"><span class="head"><span class="name"><span class="sp"></span><span class="no"></span></span><span class="tw"></span></span><span class="foot"><span class="word">—</span><span class="more"></span></span></span>`;
+    b.addEventListener("click", () => focusPane(tilePane[p]));
+    tiles[p] = b;
+    next.append(b);
+  }
+  swipe(next);
+  $("roster-open").addEventListener("click", openSheet);
+  $("agents-close").addEventListener("click", closeSheet);
 
   const grid = $("drive");
   drive.forEach((spec, i) => {
@@ -416,7 +431,8 @@ function render() {
   setText($("space"), live && f.space ? f.space : "");
 
   const slot = live ? L.slotName(f) : null;
-  setText($("hero"), slot ?? "--");
+  const fi = live && s.agents?.focus != null ? s.agents.focus : null;
+  setText($("hero"), fi !== null ? String(s.agents.agents[fi].n) : slot ?? "--");
   const hg = live && f.fstate ? L.slotGlow(f.fstate) : null;
   $("hero").style.setProperty("--hero-color", hg ? (hg.hue === "gray" ? "#e5e5e5" : colors[hg.hue]) : "rgb(229 229 229 / .5)");
 
@@ -434,56 +450,53 @@ function render() {
     setText(detail, s.notice.text);
   } else {
     detail.classList.remove("notice");
-    setText(detail, detailText());
+    setText(detail, nextText(live ? s.agents : null, now) ?? detailText());
   }
   setText($("wait"), fw !== null ? L.wait(fw) : "");
   trace(now, connected);
 
-  // Fleet
+  // Up next
+  const list = live ? s.agents : null;
+  const aElapsed = (now - s.agentsAt) / 1000;
   const dimmed = L.stripDimmed(f, link) && f !== null;
-  $("fleet").classList.toggle("dimmed", dimmed);
-  const n = f ? f.slots.filter(Boolean).length + L.overflowTotal(f) : 0;
-  setText($("fleet-trailing"), f ? (n === 1 ? "1 agent" : `${n} agents`) : "");
-  tiles.forEach((t, i) => {
-    const look = L.tile(i, f, link);
-    const sl = f && i < f.slots.length ? f.slots[i] : null;
-    const amount = look.glow ? L.intensity(look.glow, now, rm) * look.emphasis : 0;
-    const flash = flashOf(`slot${i + 1}`, now);
-    const hot = look.glow && amount > 0.45 && look.glow.hue !== "gray";
-    const ink = flash === "ok" ? "#0f0e12" : flash === "error" ? "#ffffff" : hot ? inkOn(look.glow.hue) : sl ? "var(--ink)" : "var(--legend)";
-    t.classList.toggle("empty", !sl);
-    t.classList.toggle("focused", look.focused);
-    t.style.setProperty("--tile-ink", ink);
-    t.style.opacity = look.focused || !sl ? "1" : String(Math.max(look.emphasis, 0.75));
-    t.disabled = !connected;
-    paintLayers(t, look.glow, amount, flash);
-    const w = L.slotWait(sl, elapsed);
+  $("next").classList.toggle("dimmed", dimmed);
+  $("roster").classList.toggle("dimmed", dimmed);
+  setText($("next-trailing"), list ? L.upNextSummary(list) : "");
+  const queued = L.upNext(list, upNextSize);
+  tiles.forEach((t, p) => {
+    const i = queued[p];
+    const a = i != null ? list.agents[i] : null;
+    tilePane[p] = a?.pane ?? null;
+    const look = L.queueTile(p, f, list, link);
+    const flash = a ? flashOf(`pane:${a.pane}`, now) : null;
+    paintFace(t, look, now, rm, flash, !!a);
+    t.disabled = !connected || !a;
+    setText(t.querySelector(".sp"), a ? L.spaceName(list, a.sp) : "");
+    setText(t.querySelector(".no"), a ? `·${a.n}` : "");
+    const w = L.agentWait(a, aElapsed);
     setText(t.querySelector(".tw"), w !== null ? L.wait(w) : "");
-    setText(t.querySelector(".word"), sl ? L.shortWords[sl.s] : "—");
-    t.setAttribute("aria-label", `agent ${i + 1}, ${sl ? L.shortWords[sl.s] : "empty"}${look.focused ? ", focused" : ""}`);
+    setText(t.querySelector(".word"), a ? L.shortWords[a.s] : p === 0 && list ? "nothing waiting" : "—");
+    const extra = p === upNextSize - 1 && list ? list.queue.length - upNextSize : 0;
+    setText(t.querySelector(".more"), extra > 0 ? `+${extra}` : "");
+    t.setAttribute("aria-label", a
+      ? `${L.agentName(list, i)}, ${L.shortWords[a.s]}${w !== null ? `, ${L.wait(w)}` : ""}${look.focused ? ", focused" : ""}`
+      : "nothing waiting");
   });
 
-  const attn = document.querySelector(".attn");
-  const ag = L.attn(f, link);
-  const aAmount = ag ? L.intensity(ag, now, rm) : 0;
-  const aFlash = flashOf("attn", now);
-  const aHot = ag && aAmount > 0.5;
-  attn.style.setProperty("--badge-ink", aFlash === "ok" ? "#0f0e12" : aHot ? inkOn(ag.hue) : "var(--screen-ink)");
-  paintLayers(attn, ag, aAmount, aFlash);
-  const waiting = L.waiting(f);
-  setText(attn.querySelector(".value"), String(waiting));
-  attn.disabled = !connected;
-
-  const more = document.querySelector(".more");
-  const total = L.overflowTotal(f);
-  const ow = f ? L.overflowWait(f, elapsed) : null;
-  setText(more.querySelector(".title"), ow !== null ? L.wait(ow) : "more");
-  setText(more.querySelector(".value"), `+${total}`);
-  more.style.setProperty("--value-color", live && (f.overflow.N ?? 0) > 0 ? colors.amber : "inherit");
-  more.classList.toggle("quiet", total === 0);
+  // Roster
+  const n = list ? list.agents.length + list.more : 0;
+  setText($("roster-open"), list ? `${n === 1 ? "1 agent" : `${n} agents`} · all ▸` : "all ▸");
+  const r = $("roster");
+  renderRoster(r, list, f, link, now, rm, connected);
+  r.classList.toggle("below", r.scrollTop + r.clientHeight < r.scrollHeight - 1);
+  if (!$("agents-sheet").hidden) {
+    renderRoster($("roster-sheet"), list, f, link, now, rm, connected);
+    setText($("sheet-summary"), list ? L.upNextSummary(list) : "");
+    setText($("sheet-more"), list?.more ? `${list.more} more agents than tally lists` : "");
+  }
 
   // Drive and tools
-  const target = live && f.fpane != null ? L.slotName(f) : null;
+  const target = live && f.fpane != null ? focusName(f, list) : null;
   setText($("drive-trailing"), target ? `target ${target}` : "no target");
   for (const { el: b, spec } of keys.values()) {
     const glow = L.drive(spec.action, f, link);
@@ -512,6 +525,83 @@ function render() {
   $("alert").hidden = !(now - s.alertAt < L.alertMS);
 
   if (!$("settings").hidden) renderSettings();
+}
+
+// A tile or chip: its glow, flash, focus outline and ink.
+function paintFace(e, look, now, rm, flash, filled) {
+  const amount = look.glow ? L.intensity(look.glow, now, rm) * look.emphasis : 0;
+  const hot = look.glow && amount > 0.45 && look.glow.hue !== "gray";
+  const ink = flash === "ok" ? "#0f0e12" : flash === "error" ? "#ffffff" : hot ? inkOn(look.glow.hue) : filled ? "var(--ink)" : "var(--legend)";
+  e.classList.toggle("empty", !filled);
+  e.classList.toggle("focused", look.focused);
+  e.style.setProperty("--tile-ink", ink);
+  e.style.opacity = look.focused || !filled ? "1" : String(Math.max(look.emphasis, 0.75));
+  paintLayers(e, look.glow, amount, flash);
+}
+
+// Draws the roster into box: a row per space, a chip per agent. Rows and
+// chips are rebuilt only when the agents or spaces change.
+function renderRoster(box, list, f, link, now, rm, connected) {
+  const rows = L.roster(list);
+  const shape = JSON.stringify(rows.map((r) => [r.name, r.agents.map((i) => list.agents[i].pane)]));
+  if (box.dataset.shape !== shape) {
+    box.dataset.shape = shape;
+    box.replaceChildren();
+    if (!rows.length) box.append(el("div", "empty-note", list ? "no agents" : "—"));
+    for (const r of rows) {
+      const row = el("div", "space-row");
+      const name = el("span", "sp-name");
+      name.textContent = r.name;
+      const chips = el("div", "chips");
+      for (const i of r.agents) {
+        const pane = list.agents[i].pane;
+        const c = layers(el("button", "face chip"));
+        c.append(el("span"));
+        c.dataset.i = String(i);
+        c.addEventListener("click", () => {
+          focusPane(pane);
+          if (box.id === "roster-sheet") closeSheet(); // picked: back to the drive keys
+        });
+        chips.append(c);
+      }
+      row.append(name, chips);
+      box.append(row);
+    }
+  }
+  for (const c of box.querySelectorAll(".chip")) {
+    const i = Number(c.dataset.i);
+    const a = list.agents[i];
+    const look = L.chip(i, f, list, link);
+    paintFace(c, look, now, rm, flashOf(`pane:${a.pane}`, now), true);
+    c.disabled = !connected;
+    setText(c.querySelector("span"), String(a.n));
+    c.setAttribute("aria-label", `${L.agentName(list, i)}, ${L.shortWords[a.s]}${look.focused ? ", focused" : ""}`);
+  }
+}
+
+// The focused agent's name: "tally·2" when the agents message lists it.
+function focusName(f, list) {
+  if (list?.focus != null) return L.agentName(list, list.focus);
+  return L.slotName(f);
+}
+
+// "next: tally·2 waiting 5m": who to look at after the focused agent.
+function nextText(list, now) {
+  const i = L.nextUp(list);
+  if (i === null) return null;
+  const a = list.agents[i];
+  const w = L.agentWait(a, (now - s.agentsAt) / 1000);
+  const what = a.s === "N" ? "waiting" : "done";
+  return `next: ${L.agentName(list, i)} ${what}${w !== null ? ` ${L.wait(w)}` : ""}`;
+}
+
+function openSheet() {
+  $("agents-sheet").hidden = false;
+  $("roster-sheet").dataset.shape = ""; // draw fresh
+}
+
+function closeSheet() {
+  $("agents-sheet").hidden = true;
 }
 
 function via() {
@@ -668,13 +758,20 @@ function keyboard() {
       if (e.key === "Escape") $("settings").hidden = true;
       return;
     }
+    if (!$("agents-sheet").hidden) {
+      if (e.key === "Escape") closeSheet();
+      return;
+    }
     if (s.talking) {
       if (e.key === "Escape") { e.preventDefault(); closeTalk(); }
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat && !e.key.startsWith("Arrow")) return;
-    if (/^[1-6]$/.test(e.key)) { e.preventDefault(); perform("focus_slot", `slot${e.key}`, { slot: Number(e.key) }); return; }
-    if (e.key === "0") { e.preventDefault(); perform("focus_attention", "attn"); return; }
+    // 1-4 the up-next tiles, 0 or space the queue's head, [ and ] the
+    // previous and next agent in sidebar order.
+    if (/^[1-4]$/.test(e.key)) { e.preventDefault(); focusPane(tilePane[Number(e.key) - 1]); return; }
+    if (e.key === "0" || e.key === " ") { e.preventDefault(); focusPane(tilePane[0]); return; }
+    if (e.key === "[" || e.key === "]") { e.preventDefault(); perform(e.key === "]" ? "next_agent" : "prev_agent", "swipe"); return; }
     if (e.key === "t") { e.preventDefault(); openTalk(); return; }
     for (const { spec } of keys.values()) {
       if (spec.key && spec.key === e.key) {
