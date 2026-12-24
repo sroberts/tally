@@ -240,3 +240,34 @@ func TestNewClaudeKeepsTheCwdOutOfErrors(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestFocusPane(t *testing.T) {
+	f := newFixture()
+	if err := f.table.Do(Request{Name: "focus_pane", Target: "p3"}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.rec.Calls, []string{"pane.focus p3"}) {
+		t.Errorf("calls = %q", f.rec.Calls)
+	}
+	if IsDrive("focus_pane") || !Known("focus_pane") {
+		t.Error("focus_pane should be a known FLEET action")
+	}
+}
+
+func TestFocusPaneOnlyReachesAgents(t *testing.T) {
+	f := newFixture()
+	for _, c := range []struct {
+		target, want string
+	}{
+		{"", BadAction},
+		{"sh", TargetGone},    // a shell, not an agent
+		{"w9:p9", TargetGone}, // closed since the frame
+	} {
+		if got := code(f.table.Do(Request{Name: "focus_pane", Target: c.target})); got != c.want {
+			t.Errorf("target %q: code = %q, want %q", c.target, got, c.want)
+		}
+	}
+	if len(f.rec.Calls) != 0 {
+		t.Errorf("calls = %q", f.rec.Calls)
+	}
+}

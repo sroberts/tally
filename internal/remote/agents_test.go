@@ -95,3 +95,26 @@ func TestOfflineAgentsMessage(t *testing.T) {
 		t.Errorf("offline agents = %v", ag)
 	}
 }
+
+func TestFocusPaneOverASession(t *testing.T) {
+	// A client focuses an agent past the slots by the pane the agents
+	// message named, and gets target_gone for one that isn't an agent.
+	h := start(t, func(c *Config) {
+		snap := crowd(6, 7)
+		c.Snapshot = func() (*herdr.Snapshot, error) { return snap, nil }
+	})
+	c := h.authed()
+	h.mustNext(c, "state")
+	h.send(c, map[string]any{"t": "action", "id": 1, "name": "focus_pane", "target": "w2:p8"})
+	h.send(c, map[string]any{"t": "action", "id": 2, "name": "focus_pane", "target": "shell"})
+	h.send(c, map[string]any{"t": "action", "id": 3, "name": "focus_pane"})
+	for _, want := range []string{"", "target_gone", "bad_action"} {
+		ack := h.mustNext(c, "ack")
+		if got, _ := ack["err"].(string); got != want {
+			t.Errorf("ack %v: err = %q, want %q", ack["id"], got, want)
+		}
+	}
+	if got := h.rec.calls(); len(got) != 1 || got[0] != "pane.focus w2:p8" {
+		t.Errorf("calls = %q", got)
+	}
+}

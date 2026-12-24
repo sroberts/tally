@@ -55,7 +55,7 @@ The window's focus changes raise no core event, so they reach the pads within th
 | DRIVE keys | `pane.send_keys` | `terminal.keys` (same key names) |
 | compact | `pane.send_text` + `enter` | `terminal.send` (paste and Enter in one call, through `actions.Submitter`) |
 | insert_text | `pane.send_text` | refused (below) |
-| focus_slot, next, prev, attention, last | `pane.focus` | window `agent.focus {terminal}` |
+| focus_slot, focus_pane, next, prev, attention, last | `pane.focus` | window `agent.focus {terminal}` |
 | zoom | `pane.zoom` | window `pane.zoom {pane}`: the window's focused pane when it shows the terminal, else the first pane that does in layout order |
 | new_claude, resume_claude | `pane.get`, `tab.create`, `pane.send_input` | `terminal.get` for the cwd (the foreground program's, else the terminal's) and space, then window `tab.new {space, folder, argv, focus: true}` through `actions.Opener` |
 

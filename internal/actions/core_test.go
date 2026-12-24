@@ -65,3 +65,13 @@ func TestCoreOpenKeepsTheCwdOutOfErrors(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestCoreFocusPaneGoesToTheWindow(t *testing.T) {
+	f, rec := coreFixture()
+	if err := f.table.Do(Request{Name: "focus_pane", Target: "p2"}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(rec.Calls, []string{"window agent.focus p2"}) {
+		t.Errorf("calls = %q", rec.Calls)
+	}
+}

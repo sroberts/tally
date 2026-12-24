@@ -30,6 +30,7 @@ ping/pong; tally also pings every 5 s and drops a phone that doesn't answer with
 {"t":"auth","v":3,"token":"<base64url>","client":"pad/1.0"}
 {"t":"action","id":417,"name":"approve_once","target":"w1:p2"}
 {"t":"action","id":418,"name":"focus_slot","slot":3}
+{"t":"action","id":421,"name":"focus_pane","target":"w2:p1"}
 {"t":"action","id":419,"name":"insert_text","target":"w1:p2","text":"rename the handler"}
 {"t":"subscribe","agents":true}
 ```
@@ -45,6 +46,7 @@ Actions:
 | DRIVE | `interrupt` `cycle_mode` `rewind` `approve_once` `approve_always` `deny` `autocomplete` `transcript` `compact` `submit` `background` `scroll_up` `scroll_down` | `target` |
 | DRIVE | `insert_text` | `target`, `text` (≤ 4,000 characters; control characters become spaces) |
 | FLEET | `focus_slot` | `slot` (from 1) |
+| FLEET | `focus_pane` | `target`, an agent pane (`target_gone` otherwise) |
 | FLEET | `focus_attention` `next_agent` `prev_agent` `last_pane` `zoom` `new_claude` `resume_claude` | — |
 
 A session runs its actions one at a time, in order.
