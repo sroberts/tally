@@ -324,7 +324,7 @@ Tally only reads herdr's socket and never writes to it, so the worst a Tally bug
 ### Security and privacy
 
 - **Read-only herdr access.** Tally calls `ping`, `session.snapshot`, and `events.subscribe` only. It never calls `pane.send_*`, `agent.prompt`, `agent.focus`, or any write method. Code review enforces this with a method allowlist in `internal/herdr`.
-- **Data minimization.** The snapshot decoder keeps ids, order, focus, `agent_status`, and each space's name (shown on the OLED, and in the daemon's frame log). It drops tab and pane titles, `cwd`, `tokens`, `agent_session`, and every other field before they reach memory or logs.
+- **Data minimization.** The snapshot decoder keeps ids, order, focus, `agent_status`, and each space's and tab's name (the space's is shown on the OLED, and in the daemon's frame log). It drops pane titles, `cwd`, `tokens`, `agent_session`, and every other field before they reach memory or logs. Pane titles are read only with `tally serve --titles`, for remote clients' agent lists; the pad's frame never carries one.
 - **Loopback only.** The HTTP endpoint binds `127.0.0.1:47823` and serves read-only JSON. A local process can read slot states; it cannot change anything.
 - **No serial command surface.** The firmware accepts `state` and `ping` only. Nothing received over serial can trigger HID output.
 - **Logs.** `~/Library/Logs/tally.log`: start, device connect and disconnect, herdr offline and back, and subscription errors; with `--verbose`, each new frame too (state codes and the focused space's name). No pane or tab title, cwd, or terminal output.

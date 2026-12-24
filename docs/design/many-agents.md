@@ -31,7 +31,7 @@ The host computes the queue so every client agrees, and so that a later "next" a
 
 ### Naming agents without titles
 
-Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen, a position number means nothing. Titles and cwds can't leave the host, so a chip is named by **its space and its place in that space**: `tally·2` is the second agent in the `tally` space, in sidebar order. Space labels already reach clients (the frame's `space` field, capped at 32 characters and cleaned of control characters), but today only the focused agent's goes out. This plan sends every space's label (decision 1).
+Tiles say `a1`–`a6` today. Once agents are picked out of order or by the dozen, a position number means nothing. Titles and cwds couldn't leave the host when this plan was written, so a chip is named by **its space and its place in that space**: `tally·2` is the second agent in the `tally` space, in sidebar order. Space labels already reach clients (the frame's `space` field, capped at 32 characters and cleaned of control characters), but today only the focused agent's goes out. This plan sends every space's label (decision 1).
 
 ## Protocol: a new `agents` message
 

@@ -52,6 +52,7 @@ func serve(args []string) error {
 	listen := fs.String("listen", fmt.Sprintf(":%d", pairing.Port), "address for --remote, e.g. 100.101.102.103:47824 for Tailscale only")
 	noDevice := fs.Bool("no-device", false, "don't look for the MacroPad")
 	webOn := fs.Bool("web", false, "serve the browser pad over HTTPS (sign in with tally web --set-password)")
+	titles := fs.Bool("titles", false, "also send each agent's session title to signed-in phones and browsers, to name agents by")
 	webListen := fs.String("web-listen", fmt.Sprintf(":%d", web.Port), "address for --web")
 	backend := fs.String("herdr", backendAuto, herdrFlagHelp)
 	webCert := fs.String("web-cert", "tailscale", "certificate for --web: tailscale (from Let's Encrypt via tailscale cert) or self (from tally's own CA; trust it with tally web --ca)")
@@ -78,7 +79,15 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	log.Info("tally serve", "herdr", path, "backend", backendName(reader), "slots", cfg.Slots, "remote", *remoteOn, "web", *webOn, "device", !*noDevice)
+	// Titles are read only when asked for, and only ever reach the agents
+	// message for remote clients: never a frame, never a log line.
+	switch r := reader.(type) {
+	case *herdrcore.Client:
+		r.Titles = *titles
+	case *herdr.Client:
+		r.Titles = *titles
+	}
+	log.Info("tally serve", "herdr", path, "backend", backendName(reader), "slots", cfg.Slots, "remote", *remoteOn, "web", *webOn, "titles", *titles, "device", !*noDevice)
 
 	var wg sync.WaitGroup
 	emit := func(slots.Frame) {}

@@ -18,6 +18,7 @@ func TestServeArgs(t *testing.T) {
 	}{
 		{agentOptions{slots: 6}, nil},
 		{agentOptions{slots: 6, web: true}, []string{"--web"}},
+		{agentOptions{slots: 6, web: true, titles: true}, []string{"--web", "--titles"}},
 		{agentOptions{slots: 9, port: "/dev/cu.usbmodem1", noDevice: true},
 			[]string{"--port", "/dev/cu.usbmodem1", "--slots", "9", "--no-device"}},
 		{agentOptions{slots: 6, remote: true, listen: "100.64.0.1:48000", web: true, webListen: ":48001", webCert: "self"},

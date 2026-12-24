@@ -351,3 +351,39 @@ test("focus_pane names the tapped pane, not the focused one", () => {
   assert.deepEqual(L.actionMessage(5, "focus_pane", "w1:p2", { pane: "w2:p4" }), { t: "action", id: 5, name: "focus_pane", target: "w2:p4" });
   assert.equal(L.actionMessage(6, "focus_pane", "w1:p2"), null);
 });
+
+function namedMsg() {
+  return L.parseAgents({
+    t: "agents", v: 3, seq: 0, spaces: ["vibe-macro", "tally"], tabs: ["firmware", "", "docs"],
+    agents: [
+      { s: "W", pane: "w1:p1", sp: 0, tb: 0, n: 1, title: "Tune the LED fade" },
+      { s: "N", pane: "w1:p2", sp: 0, tb: 0, n: 2, since: 312 },
+      { s: "G", pane: "w2:p1", sp: 1, tb: 1, n: 1, since: 95, title: "  Fix the hold timer " },
+      { s: "R", pane: "w2:p3", sp: 1, tb: 2, n: 2 },
+      { s: "U", pane: "w2:p4", sp: 1, tb: 9, n: 3, title: 7 },
+    ],
+    queue: [1, 2], focus: 1, more: 0,
+  });
+}
+
+test("agents are labelled by title, then tab name", () => {
+  const a = namedMsg();
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => L.agentLabel(a, i)), ["Tune the LED fade", "firmware", "Fix the hold timer", "docs", ""]);
+  assert.equal(L.tabName(a, 4), ""); // a tb past the list
+  assert.equal(L.agentLabel(agentsMsg(), 0), ""); // an older tally sends neither
+});
+
+test("find agents by words in their names, within a state", () => {
+  const a = namedMsg();
+  const ids = (rows) => rows.map((r) => [r.name, r.agents]);
+  assert.deepEqual(ids(L.findAgents(a)), [["vibe-macro", [0, 1]], ["tally", [2, 3, 4]]]);
+  assert.deepEqual(ids(L.findAgents(a, "HOLD")), [["tally", [2]]]);
+  assert.deepEqual(ids(L.findAgents(a, "fix timer")), [["tally", [2]]]); // every word, any order
+  assert.deepEqual(ids(L.findAgents(a, "firmware")), [["vibe-macro", [0, 1]]]); // a tab names both its agents
+  assert.deepEqual(ids(L.findAgents(a, "tally·3")), [["tally", [4]]]);
+  assert.deepEqual(ids(L.findAgents(a, "vibe")), [["vibe-macro", [0, 1]]]); // the space name
+  assert.deepEqual(ids(L.findAgents(a, "", "idle")), [["tally", [3, 4]]]);
+  assert.deepEqual(ids(L.findAgents(a, "fade", "N")), []);
+  assert.deepEqual(L.findAgents(null, "x"), []);
+  assert.deepEqual(L.filterCounts(a), { all: 5, N: 1, G: 1, W: 1, idle: 2 });
+});

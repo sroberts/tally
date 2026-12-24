@@ -16,15 +16,18 @@ func TestAgentsV3MatchesTheSpecExample(t *testing.T) {
 		[][]string{{"w2:p1=done", "w2:p3=idle"}})
 	s.Workspaces[0].Label = "vibe-macro"
 	s.Workspaces[1].Label = "tally"
+	s.Tabs[0].Label = "firmware"
+	s.Agents[1].Title = "✳ Fix the hold timer" // as with tally serve --titles; the mark is trimmed
 	t0 := time.Unix(1000, 0)
 	var tr Tracker
 	tr.Observe(snap("", [][]string{{"w1:p2=blocked"}}), t0)
 	tr.Observe(snap("", [][]string{{"w1:p2=blocked", "w2:p1=done"}}), t0.Add(217*time.Second))
 	now := t0.Add(312 * time.Second)
 	got := string(Compute(s, DefaultSlots).AgentsV3(1042, tr.Observe(s, now), now).JSON())
-	want := `{"t":"agents","v":3,"seq":1042,"spaces":["vibe-macro","tally"],` +
-		`"agents":[{"s":"W","pane":"w1:p1","sp":0,"n":1},{"s":"N","pane":"w1:p2","sp":0,"n":2,"since":312},` +
-		`{"s":"G","pane":"w2:p1","sp":1,"n":1,"since":95},{"s":"R","pane":"w2:p3","sp":1,"n":2}],` +
+	want := `{"t":"agents","v":3,"seq":1042,"spaces":["vibe-macro","tally"],"tabs":["firmware",""],` +
+		`"agents":[{"s":"W","pane":"w1:p1","sp":0,"tb":0,"n":1},` +
+		`{"s":"N","pane":"w1:p2","sp":0,"tb":0,"n":2,"since":312,"title":"Fix the hold timer"},` +
+		`{"s":"G","pane":"w2:p1","sp":1,"tb":1,"n":1,"since":95},{"s":"R","pane":"w2:p3","sp":1,"tb":1,"n":2}],` +
 		`"queue":[1,2],"focus":1,"more":0}`
 	if got != want {
 		t.Errorf("agents\n got %s\nwant %s", got, want)
@@ -66,11 +69,11 @@ func TestAgentsV3WithoutFocusOrAgents(t *testing.T) {
 		t.Errorf("focus = %d on a shell", *m.Focus)
 	}
 	if got := string(Compute(snap(""), DefaultSlots).AgentsV3(4, Tracked{}, time.Now()).JSON()); got !=
-		`{"t":"agents","v":3,"seq":4,"spaces":[],"agents":[],"queue":[],"focus":null,"more":0}` {
+		`{"t":"agents","v":3,"seq":4,"spaces":[],"tabs":[],"agents":[],"queue":[],"focus":null,"more":0}` {
 		t.Errorf("no agents = %s", got)
 	}
 	if got := string(OfflineAgentsV3(7).JSON()); got !=
-		`{"t":"agents","v":3,"seq":7,"spaces":[],"agents":[],"queue":[],"focus":null,"more":0}` {
+		`{"t":"agents","v":3,"seq":7,"spaces":[],"tabs":[],"agents":[],"queue":[],"focus":null,"more":0}` {
 		t.Errorf("offline = %s", got)
 	}
 }
@@ -144,5 +147,36 @@ func TestAgentsV3FitsWithWideSpaceNames(t *testing.T) {
 	var back map[string]any
 	if err := json.Unmarshal(m.JSON(), &back); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAgentsV3NamesTabsAndTitles(t *testing.T) {
+	// Two agents share a tab and point at one name; a tab the herdr TUI
+	// labels with its own number has none; titles lose control characters
+	// and the program's leading mark, and are cut to TitleMaxV3.
+	s := snap("", [][]string{{"a1=working", "a2=blocked"}}, [][]string{{"b1=idle"}})
+	s.Agents[1].TabID = s.Agents[0].TabID
+	s.Tabs[0].Label = "refactor\x1b"
+	s.Tabs[1].Label = "1" // the TUI's default label for tab 1
+	s.Agents[0].Title = "⠂ queue\ttests"
+	s.Agents[2].Title = strings.Repeat("é", 70)
+	m := Compute(s, DefaultSlots).AgentsV3(1, Tracked{}, time.Now())
+	if fmt.Sprintf("%q", m.Tabs) != `["refactor " ""]` { // control characters become spaces, as in space names
+		t.Errorf("tabs = %q", m.Tabs)
+	}
+	if m.Agents[0].Tb != m.Agents[1].Tb || m.Agents[2].Tb == m.Agents[0].Tb {
+		t.Errorf("tb = %d %d %d", m.Agents[0].Tb, m.Agents[1].Tb, m.Agents[2].Tb)
+	}
+	if got := m.Tabs[m.Agents[2].Tb]; got != "" {
+		t.Errorf("numbered TUI tab named %q", got)
+	}
+	if got := m.Agents[0].Title; got != "queuetests" {
+		t.Errorf("title = %q", got)
+	}
+	if got := []rune(m.Agents[2].Title); len(got) != TitleMaxV3 || got[len(got)-1] != '…' {
+		t.Errorf("long title = %q (%d)", string(got), len(got))
+	}
+	if m.Agents[1].Title != "" || strings.Count(string(m.JSON()), `"title"`) != 2 {
+		t.Errorf("untitled agent sends a title: %s", m.JSON())
 	}
 }

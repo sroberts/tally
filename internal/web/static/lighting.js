@@ -265,7 +265,9 @@ export function ackReason(a) {
 // and focus that don't name a listed agent are dropped.
 export function parseAgents(m) {
   const int = (v) => (Number.isInteger(v) ? v : null);
-  const spaces = Array.isArray(m.spaces) ? m.spaces.map((x) => (typeof x === "string" ? x : "")) : [];
+  const names = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : "")) : []);
+  const spaces = names(m.spaces);
+  const tabs = names(m.tabs);
   const agents = Array.isArray(m.agents)
     ? m.agents.filter((a) => a && typeof a === "object" && typeof a.pane === "string" && a.pane !== "").map((a) => ({
       s: codes.has(a.s) ? a.s : "U",
@@ -273,6 +275,9 @@ export function parseAgents(m) {
       sp: int(a.sp) ?? -1,
       n: int(a.n) ?? 0,
       since: int(a.since),
+      // Sent by a tally that names tabs, and with --titles: absent before.
+      ...(int(a.tb) !== null ? { tb: a.tb } : {}),
+      ...(typeof a.title === "string" && a.title.trim() ? { title: a.title.trim() } : {}),
     }))
     : [];
   const listed = (i) => Number.isInteger(i) && i >= 0 && i < agents.length;
@@ -280,6 +285,7 @@ export function parseAgents(m) {
   return {
     seq: int(m.seq) ?? 0,
     spaces,
+    tabs,
     agents,
     queue,
     focus: listed(m.focus) ? m.focus : null,
@@ -297,6 +303,55 @@ export function spaceName(list, sp) {
 export function agentName(list, i) {
   const a = list.agents[i];
   return `${spaceName(list, a.sp)}·${a.n}`;
+}
+
+// An agent's tab name, or "" when its tab has none or is unknown.
+export function tabName(list, i) {
+  const tb = list.agents[i].tb ?? -1;
+  return tb >= 0 && tb < list.tabs.length ? list.tabs[tb].trim() : "";
+}
+
+// What to call an agent where there's room: its session title (sent only
+// when tally serve runs with --titles), else its tab's name, else "".
+export function agentLabel(list, i) {
+  return list.agents[i].title ?? tabName(list, i);
+}
+
+// The state filters of the every-agent list, in order. idle covers ready and
+// unknown alike.
+export const filters = [
+  { id: "all", word: "all", has: () => true },
+  { id: "N", word: "needs you", has: (s) => s === "N" },
+  { id: "G", word: "done", has: (s) => s === "G" },
+  { id: "W", word: "working", has: (s) => s === "W" },
+  { id: "idle", word: "idle", has: (s) => s === "R" || s === "U" },
+];
+
+// The every-agent list: spaces in sidebar order, each with the indexes of
+// its agents that pass the state filter and whose title, tab, space or
+// space·n name holds every word of query (case ignored). Spaces with none
+// left are dropped.
+export function findAgents(list, query = "", filter = "all") {
+  if (!list) return [];
+  const has = (filters.find((x) => x.id === filter) ?? filters[0]).has;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return roster(list)
+    .map((r) => ({
+      ...r,
+      agents: r.agents.filter((i) => {
+        if (!has(list.agents[i].s)) return false;
+        const text = [list.agents[i].title ?? "", tabName(list, i), r.name, agentName(list, i)].join(" ").toLowerCase();
+        return words.every((w) => text.includes(w));
+      }),
+    }))
+    .filter((r) => r.agents.length);
+}
+
+// How many agents each filter holds: {all: 15, N: 3, ...}.
+export function filterCounts(list) {
+  const counts = Object.fromEntries(filters.map((x) => [x.id, 0]));
+  for (const a of list?.agents ?? []) for (const x of filters) if (x.has(a.s)) counts[x.id]++;
+  return counts;
 }
 
 // How long a blocked agent has waited or a done one has sat unread, plus the

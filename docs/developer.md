@@ -72,7 +72,7 @@ node --test internal/web/static/lighting_test.mjs    # the lighting tests alone
 - The device tests use a pty pair as the serial port.
 - `go test ./internal/remote` runs the remote listener in-process against a fake herdr writer. `go test ./internal/web` does the same for the browser pad.
 - `testdata/snapshots/` holds captured `session.snapshot` responses with every private string replaced by a `SECRET-` marker; the decoder test fails if one survives. Capture new fixtures the same way.
-- `testdata/core/` holds the same for herdr-core: a `terminal.list` response and the Herdr app's `herdr-app` layout document, keeping only ids, states, turns and the `herdr.space`/`herdr.tab`/`herdr.seen` labels (space names are `space-label-N`).
+- `testdata/core/` holds the same for herdr-core: a `terminal.list` response and the Herdr app's `herdr-app` layout document, keeping only ids, states, turns and the `herdr.space`/`herdr.tab`/`herdr.seen` labels (space and tab names are `space-label-N` and `tab-label-N`). Titles stay `SECRET-` markers: `--titles` tests check they come through only when asked.
 
 Handy commands while working:
 
@@ -121,7 +121,7 @@ tally doctor
 
 - The serial path stays read-only. Only `tally serve --remote`/`--web` and `tally act` construct a herdr writer (`herdr.Writer` or `herdrcore.Writer`). The read path reaches the Herdr window only through `herdrapp.Viewer`, which can send nothing but `status` and `ls`, both reads.
 - Clients send action names, never keys. Actions are never retried. Nothing is accepted from a phone before auth, or from a browser before sign-in.
-- No agent titles, cwds or terminal output leave the host or reach a log line.
+- No cwds or terminal output leave the host. Agent titles leave it only when the user runs `tally serve --titles`, and then only in the `agents` message to signed-in phones and browsers. None of these reach a log line.
 - The v2 serial frame stays byte-compatible with the pad firmware in [vibe-macropad](https://github.com/sroberts/vibe-macropad). Protocol changes for remote clients go in v3 only, and change every client with it.
 - Lighting rules match the hardware pad's `render.py`; change them in every client and its tests together.
 - No secrets in output you share: don't paste sign-in codes, passwords or tokens into logs, issues or PRs.

@@ -142,7 +142,7 @@ Dependencies: `github.com/coder/websocket`, `github.com/grandcat/zeroconf` for B
 - Actions are never retried. A dropped action stays dropped.
 - Every frame comes from one snapshot. Events only invalidate.
 - Slot n = `agents[n-1]`, never re-sorted.
-- No titles, cwds or terminal output leave the host. Frames carry ids, state codes, timers and the focused space label only.
+- No cwds or terminal output leave the host. Frames carry ids, state codes, timers and the focused space label only; the `agents` message adds space and tab names, and session titles only when tally serve runs with `--titles`.
 - The serial path stays read-only. Only `--remote`, `--web` and `tally act` construct the herdr `Writer`.
 - Nothing is accepted before auth.
 

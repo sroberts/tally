@@ -70,11 +70,19 @@
 </main>
 
 <section class="sheet" id="agents-sheet" hidden role="dialog" aria-modal="true" aria-label="every agent">
-  <div class="strip"><span class="code">agt</span><span class="t">every agent <span id="sheet-summary"></span></span><button id="agents-close" class="done">done</button></div>
+  <div class="sheet-head">
+    <div class="strip"><span class="code">agt</span><span class="t">every agent <span id="sheet-summary"></span></span><button id="agents-close" class="done">done</button></div>
+    <div class="find">
+      <input type="search" id="find" placeholder="find an agent" aria-label="find an agent by title, tab or space"
+        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <div class="filters" id="filters" role="group" aria-label="show agents that are"></div>
+    </div>
+  </div>
   <div class="module">
-    <div class="roster big" id="roster-sheet"></div>
+    <div class="agent-list" id="agent-list"></div>
   </div>
   <p class="note" id="sheet-more"></p>
+  <p class="note" id="sheet-hint" hidden>Rows show tab names. To show what each agent is working on, start tally with <code>--titles</code> on the Mac (<code>tally install-agent --web --titles</code>).</p>
 </section>
 
 <section class="sheet" id="settings" hidden role="dialog" aria-modal="true" aria-label="settings">

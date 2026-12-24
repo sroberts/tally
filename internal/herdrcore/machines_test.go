@@ -39,7 +39,7 @@ func laptopCoreWith(t *testing.T, localDoc string, mmDown *atomic.Bool) string {
 		{"address":"mm/t9","state":"live","labels":{"herdr.space":"sp1","herdr.tab":"a"},"turn":0},
 		{"address":"off/t2","state":"live","labels":{"herdr.space":"x"},"status":{"state":"working","app":"claude-code"},"turn":0}]}}`
 	const mmDoc = `{"jsonrpc":"2.0","id":1,"result":{"version":3,"value":{"spaces":[
-		{"id":"sp1","name":"mini","folder":"SECRET","tabs":[{"id":"a","name":"SECRET","root":{"id":"r","type":"row","children":[
+		{"id":"sp1","name":"mini","folder":"SECRET","tabs":[{"id":"a","name":"mini-tab","root":{"id":"r","type":"row","children":[
 			{"id":"p1","type":"block","content":{"terminal":"t3"}},{"id":"p9","type":"block","content":{"terminal":"t9"}}]}}]},
 		{"id":"sp2","name":"other","tabs":[{"id":"b","root":{"id":"r2","type":"row","children":[]}}]}]}}}`
 	path, _ := fakeCore(t, func(method string, params json.RawMessage) string {
@@ -101,6 +101,11 @@ func TestSnapshotSpansConnectedMachines(t *testing.T) {
 	}
 	if want := []string{"1:L:laptop", "2:mm/sp1:mini", "3:mm/sp2:other"}; !reflect.DeepEqual(labels, want) {
 		t.Errorf("workspaces = %v", labels)
+	}
+	for _, tb := range snap.Tabs {
+		if tb.ID == "mm/a" && tb.Label != "mini-tab" {
+			t.Errorf("the machine's tab lost its name: %+v", tb)
+		}
 	}
 	if dump := fmt.Sprintf("%#v", snap); strings.Contains(dump, "SECRET") {
 		t.Errorf("a private field survived: %s", dump)

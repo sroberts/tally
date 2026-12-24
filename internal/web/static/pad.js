@@ -58,6 +58,7 @@ const s = {
   ws: null,
   nextID: 1,
   inFlight: new Map(), // id -> key
+  findFilter: "all", // the every-agent sheet's state filter; its search is the box's text
   sentFor: new Map(), // id -> {action, name}: what an answer went to, for its confirmation
   announced: "", // the focused agent last read out
   flashes: new Map(), // key -> {ok, at}
@@ -282,6 +283,14 @@ function el(tag, cls, html) {
   return e;
 }
 
+// An element holding text, never markup: for names from herdr and what the
+// user typed.
+function text(tag, t) {
+  const e = document.createElement(tag);
+  e.textContent = t;
+  return e;
+}
+
 function layers(e) {
   e.append(el("div", "g"), el("div", "f"));
   return e;
@@ -307,6 +316,7 @@ function build() {
   swipe(next);
   $("roster-open").addEventListener("click", openSheet);
   $("agents-close").addEventListener("click", closeSheet);
+  findControls();
 
   const grid = $("drive");
   drive.forEach((spec) => {
@@ -591,9 +601,10 @@ function render() {
   const r = $("roster");
   renderRoster(r, list, f, link, now, rm, connected);
   if (!$("agents-sheet").hidden) {
-    renderRoster($("roster-sheet"), list, f, link, now, rm, connected);
+    renderList($("agent-list"), list, f, link, now, connected);
     setText($("sheet-summary"), list ? `· ${L.upNextSummary(list)}` : "");
     setText($("sheet-more"), list?.more ? `${list.more} more agents than tally lists` : "");
+    $("sheet-hint").hidden = !list?.agents.length || list.agents.some((a) => a.title);
   }
 
   // Drive and tools
@@ -670,10 +681,7 @@ function renderRoster(box, list, f, link, now, rm, connected) {
         const c = layers(el("button", "face chip"));
         c.append(el("span"));
         c.dataset.i = String(i);
-        c.addEventListener("click", () => {
-          focusPane(pane);
-          if (box.id === "roster-sheet") closeSheet(); // picked: back to the drive keys
-        });
+        c.addEventListener("click", () => focusPane(pane));
         chips.append(c);
       }
       row.append(name, chips);
@@ -710,7 +718,126 @@ function renderRoster(box, list, f, link, now, rm, connected) {
     paintFace(c, look, now, rm, flashOf(`pane:${a.pane}`, now), true);
     c.disabled = !connected;
     setText(c.querySelector("span"), String(a.n));
-    c.setAttribute("aria-label", `${L.agentName(list, i)}, ${L.shortWords[a.s]}${look.focused ? ", focused" : ""}`);
+    const label = L.agentLabel(list, i);
+    c.setAttribute("aria-label", `${L.agentName(list, i)}${label ? `, ${label}` : ""}, ${L.shortWords[a.s]}${look.focused ? ", focused" : ""}`);
+    c.title = label ? `${L.agentName(list, i)} · ${label}` : L.agentName(list, i);
+  }
+}
+
+// The every-agent sheet: a search box, a state filter, and one row per
+// matching agent, grouped by space. Rows are rebuilt only when what they
+// show changes, so the list keeps its scroll while times count up.
+function findControls() {
+  const box = $("filters");
+  for (const x of L.filters) {
+    const b = el("button");
+    b.dataset.id = x.id;
+    b.innerHTML = `${x.id === "all" ? "" : "<i></i>"}<span class="w"></span><span class="c"></span>`;
+    setText(b.querySelector(".w"), x.word);
+    if (x.id !== "all") b.style.setProperty("--dot", stateColor(x.id === "idle" ? "R" : x.id));
+    b.addEventListener("click", () => {
+      s.findFilter = s.findFilter === x.id ? "all" : x.id;
+    });
+    box.append(b);
+  }
+  const input = $("find");
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      // Go: pick the first match. Picking closes the sheet, so this key
+      // must stop here: past it, Enter is the drive key that presses
+      // Enter in the agent.
+      e.preventDefault();
+      e.stopPropagation();
+      // Matched now, not from the drawn rows, which may be a frame behind.
+      const i = L.findAgents(s.agents, input.value, s.findFilter)[0]?.agents[0];
+      if (i == null || !isLive()) return;
+      focusPane(s.agents.agents[i].pane);
+      closeSheet();
+    } else if (e.key === "Escape" && input.value) {
+      e.stopPropagation(); // clear first; a second Escape closes
+      input.value = "";
+    }
+  });
+}
+
+// A state's swatch color: the tiles' hues, gray for idle, none for unknown.
+function stateColor(code) {
+  const g = L.slotGlow(code);
+  if (!g) return "transparent";
+  return g.hue === "gray" ? "rgb(var(--key))" : colors[g.hue];
+}
+
+function renderList(box, list, f, link, now, connected) {
+  // The search is read from the box each frame, not from its events:
+  // dictation and composed input don't always fire them in step.
+  const query = $("find").value;
+  const counts = L.filterCounts(list);
+  for (const b of $("filters").children) {
+    const id = b.dataset.id;
+    b.setAttribute("aria-pressed", String(s.findFilter === id));
+    setText(b.querySelector(".c"), String(counts[id]));
+    b.disabled = id !== "all" && counts[id] === 0 && s.findFilter !== id;
+  }
+  const rows = L.findAgents(list, query, s.findFilter);
+  const live = L.isLive(f, link);
+  const shape = JSON.stringify([query, s.findFilter, live, rows.map((r) => [r.name,
+    r.agents.map((i) => { const a = list.agents[i]; return [a.pane, a.s, L.agentLabel(list, i), L.tabName(list, i), list.focus === i]; })])]);
+  if (box.dataset.shape !== shape) {
+    box.dataset.shape = shape;
+    box.replaceChildren();
+    if (!rows.length) {
+      const note = el("div", "none-found");
+      const filter = L.filters.find((x) => x.id === s.findFilter);
+      note.append(text("span", !list ? "—"
+        : query ? `no agent matches “${query.trim()}”${filter.id !== "all" ? ` among ${filter.word}` : ""}`
+        : filter.id !== "all" ? `no agent is ${filter.word === "needs you" ? "waiting on you" : filter.word}` : "no agents"));
+      if (query || s.findFilter !== "all") {
+        const clear = text("button", "show all");
+        clear.addEventListener("click", () => { $("find").value = ""; s.findFilter = "all"; });
+        note.append(clear);
+      }
+      box.append(note);
+    }
+    for (const r of rows) {
+      const head = el("div", "grp");
+      head.append(text("span", r.name), text("span", `${r.agents.length}`));
+      box.append(head);
+      for (const i of r.agents) {
+        const a = list.agents[i];
+        const label = L.agentLabel(list, i);
+        const tab = L.tabName(list, i);
+        const b = el("button", "arow");
+        b.dataset.i = String(i);
+        b.innerHTML = `<span class="sw"></span><span class="lb"></span><span class="meta"></span><span class="st"><span class="w"></span><span class="tw"></span></span>`;
+        b.querySelector(".sw").style.setProperty("--sw", live ? stateColor(a.s) : "transparent");
+        const lb = b.querySelector(".lb");
+        setText(lb, label || L.agentName(list, i));
+        lb.classList.toggle("none", !label);
+        b.classList.toggle("bare", !label);
+        if (label) b.title = label; // the whole title, where it's cut short
+        // Under a title, where it is: tally·2 and its tab, when the tab has a name.
+        setText(b.querySelector(".meta"), label ? [L.agentName(list, i), a.title && tab ? tab : ""].filter(Boolean).join(" · ") : "");
+        setText(b.querySelector(".st .w"), L.shortWords[a.s]);
+        if (list.focus === i) b.setAttribute("aria-current", "true");
+        const pane = a.pane;
+        b.addEventListener("click", () => {
+          focusPane(pane);
+          closeSheet(); // picked: back to the drive keys
+        });
+        box.append(b);
+      }
+    }
+  }
+  const elapsed = (now - s.agentsAt) / 1000;
+  for (const b of box.querySelectorAll(".arow")) {
+    const i = Number(b.dataset.i);
+    const a = list.agents[i];
+    const w = L.agentWait(a, elapsed);
+    setText(b.querySelector(".tw"), w !== null ? L.wait(w) : "");
+    b.disabled = !connected;
+    const label = L.agentLabel(list, i);
+    b.setAttribute("aria-label", [L.agentName(list, i), label, L.shortWords[a.s], w !== null ? L.wait(w) : "", list.focus === i ? "focused" : ""]
+      .filter(Boolean).join(", "));
   }
 }
 
@@ -754,8 +881,11 @@ function trapTab(e, sheet) {
 }
 
 function openSheet() {
-  $("roster-sheet").dataset.shape = ""; // draw fresh
-  openDialog($("agents-sheet"), $("agents-close"));
+  $("agent-list").dataset.shape = ""; // draw fresh
+  $("find").value = ""; // the filter stays; a search starts over
+  // With a keyboard, start typing to search; on a phone, don't raise the
+  // keyboard over the list.
+  openDialog($("agents-sheet"), keyboardish ? $("find") : $("agents-close"));
 }
 
 function closeSheet() {
@@ -924,6 +1054,7 @@ function keyboard() {
     }
     if (!$("agents-sheet").hidden) {
       if (e.key === "Escape") closeSheet();
+      else if (e.key === "/" && document.activeElement !== $("find")) { e.preventDefault(); $("find").focus(); }
       trapTab(e, $("agents-sheet"));
       return;
     }

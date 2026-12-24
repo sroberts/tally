@@ -9,9 +9,10 @@ import (
 	"github.com/sroberts/tally/internal/slots"
 )
 
-// The agents message sends every space's name; from the scrubbed fixture,
-// those are the space-label-N names and nothing private.
-func TestAgentsMessageCarriesOnlySpaceNames(t *testing.T) {
+// The agents message sends every space's and tab's name; from the scrubbed
+// fixture, those are the space-label-N and tab-label-N names and nothing
+// private. Without --titles it carries no title.
+func TestAgentsMessageCarriesOnlySpaceAndTabNames(t *testing.T) {
 	var lr struct {
 		Result struct {
 			Terminals []terminal `json:"terminals"`
@@ -43,5 +44,13 @@ func TestAgentsMessageCarriesOnlySpaceNames(t *testing.T) {
 		if !strings.HasPrefix(sp, "space-label-") {
 			t.Errorf("space %q is not a fixture space name", sp)
 		}
+	}
+	for _, tb := range m.Tabs {
+		if !strings.HasPrefix(tb, "tab-label-") {
+			t.Errorf("tab %q is not a fixture tab name", tb)
+		}
+	}
+	if len(m.Tabs) == 0 || strings.Contains(out, `"title"`) {
+		t.Errorf("message = %s", out)
 	}
 }

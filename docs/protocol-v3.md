@@ -89,9 +89,10 @@ A client that sent `subscribe` gets an `agents` message right after every `state
 `seq` and from the same snapshot. It lists every agent, not just the slots:
 
 ```json
-{"t":"agents","v":3,"seq":1042,"spaces":["vibe-macro","tally"],
- "agents":[{"s":"W","pane":"w1:p1","sp":0,"n":1},{"s":"N","pane":"w1:p2","sp":0,"n":2,"since":312},
-           {"s":"G","pane":"w2:p1","sp":1,"n":1,"since":95},{"s":"R","pane":"w2:p3","sp":1,"n":2}],
+{"t":"agents","v":3,"seq":1042,"spaces":["vibe-macro","tally"],"tabs":["firmware",""],
+ "agents":[{"s":"W","pane":"w1:p1","sp":0,"tb":0,"n":1},
+           {"s":"N","pane":"w1:p2","sp":0,"tb":0,"n":2,"since":312,"title":"Fix the hold timer"},
+           {"s":"G","pane":"w2:p1","sp":1,"tb":1,"n":1,"since":95},{"s":"R","pane":"w2:p3","sp":1,"tb":1,"n":2}],
  "queue":[1,2],"focus":1,"more":0}
 ```
 
@@ -100,6 +101,13 @@ A client that sent `subscribe` gets an `agents` message right after every `state
 - `sp` indexes `spaces`, the names of the spaces that have an agent here, in sidebar order, each at
   most 32 characters. `n` is the agent's 1-based place in its space, so a client can name it
   `tally·1` without a title.
+- `tb` indexes `tabs`, the names of the tabs that have an agent here (agents in one tab share an
+  entry), each at most 32 characters, `""` for an unnamed tab. `tb` is `-1` when the agent's tab
+  isn't known.
+- `title` is the agent's session title, at most 60 characters, without control characters or the
+  spinner or mark a program puts in front. tally sends it only when `tally serve` runs with
+  `--titles`, and leaves it out when empty. A client names an agent by its title, else its tab's
+  name, else `tally·1`. Clients from before `tabs` and `title` ignore them.
 - `since` is whole seconds blocked on `N`, and whole seconds since it finished on `G`, from when
   tally first saw that state. It's absent when tally has no time for the agent.
 - `queue` is the up-next order, as indexes into `agents`: blocked agents first, the one blocked
@@ -108,7 +116,7 @@ A client that sent `subscribe` gets an `agents` message right after every `state
 - `focus` is the focused agent's index, `null` when the focus isn't a listed agent.
 - `more` counts agents left out: past the first 128, or dropped from the end to keep the message
   under 15 KB.
-- With `herdr:false`, `spaces`, `agents` and `queue` are empty and `focus` is `null`.
+- With `herdr:false`, `spaces`, `tabs`, `agents` and `queue` are empty and `focus` is `null`.
 - Apply an `agents` message only alongside the `state` with the same `seq`.
 
 Codes: `N` blocked, `G` done and unseen, `W` working, `R` idle, `U` unknown.

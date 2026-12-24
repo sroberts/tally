@@ -74,7 +74,8 @@ tally fetches the certificate for `https://<machine>.<tailnet>.ts.net:47825/` it
 ### Use it
 
 - **Up next** shows the agents waiting on you, most urgent first: those that need you, longest wait first, then those that finished and you haven't looked at. Tap one to focus it. The header names the focused agent (`tally·2` is the second agent in the `tally` space) and who's next after it.
-- **Agents** lists every agent, a row per space, each numbered by its place in the space. Tap one to focus it, or tap **all** for every space at once. Swipe across up next for the next or previous agent.
+- **Agents** lists every agent, a row per space, each numbered by its place in the space. Tap one to focus it. Swipe across up next for the next or previous agent.
+- **all** opens every agent as a list you can search and filter by state (needs you, done, working, idle). Each agent shows its tab's name if the tab has one. To name agents by what they're working on, start tally with `--titles` (`tally install-agent --web --titles`): it sends each session's title to your signed-in phones and browsers.
 - **DRIVE keys** (esc, mode, rewind, yes, always, no, tab, log, compact, enter, talk, bg) act on the agent named in the `03 drive` header. They light when they matter: the approval keys pulse when the agent needs you, and **enter** turns green when it's ready. Hold **always** for a moment to approve; a quick tap won't. The header confirms each answer.
 - **talk** opens a text box. Type, or dictate with the keyboard's mic. Return types the text into the agent, then **enter** sends it.
 - **With a keyboard,** each key's letter works (hold `a` for always), plus Esc, Tab, Return, the arrows, `1`–`4` for up next, `0` or Space for the most urgent agent, `[` and `]` for the previous and next agent, and `t` for talk. Settings lists them all.
@@ -88,7 +89,7 @@ tally web --list             # signed-in browsers
 tally web --revoke 3f9a01c2  # sign one out, or --revoke all
 ```
 
-The pad always has a password, and the password never goes in a URL. Repeated wrong guesses are slowed down. Your agents' titles, paths and terminal output never leave the machine: the pad sees only each agent's state.
+The pad always has a password, and the password never goes in a URL. Repeated wrong guesses are slowed down. Your agents' paths and terminal output never leave the machine: the pad sees each agent's state and the names of its space and tab. Session titles are sent only if you start tally with `--titles`, and then only to phones and browsers you've signed in.
 
 `--web-listen ADDR` narrows where the pad listens (default `:47825`).
 

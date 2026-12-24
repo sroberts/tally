@@ -25,7 +25,7 @@ Both backends produce the same `herdr.Snapshot` and drive the same `actions.Writ
 - **Space label.** The space's `name`, which fills the frame's optional `space` field.
 - **Focus.** herdr-core has none. With `Client.App` set, `Snapshot` asks the window for `{"status":true}`, whose `focused_pane` is a layout node id, and maps it to that block's terminal. The status read gives up after 500 ms, so a hung window can't stall the lights or an action. A closed window means no focus, not an error.
 
-Only ids, states, turns and the `herdr.space`, `herdr.tab` and `herdr.seen` labels are declared. Cwd, argv, title, screen, terminal names, other labels, space folders, tab names and the status message are dropped while decoding; `testdata/core/` holds scrubbed captures with `SECRET-` canaries that the decoder test checks.
+Only ids, states, turns, the `herdr.space`, `herdr.tab` and `herdr.seen` labels, and the layout's space and tab names are declared. Cwd, argv, title, screen, terminal names, other labels, space folders and the status message are dropped while decoding; `testdata/core/` holds scrubbed captures with `SECRET-` canaries that the decoder test checks. The one exception is opt-in: with `tally serve --titles`, `Snapshot` decodes `terminal.list` a second time for each terminal's address and title, so clients can name agents by what they're working on. Without it the title is never decoded. Title changes raise only `title` events, which don't wake the daemon, so a new title shows within the 2 s safety poll.
 
 ## Connected machines
 

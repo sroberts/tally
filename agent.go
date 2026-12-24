@@ -58,6 +58,7 @@ type agentOptions struct {
 	web       bool
 	webListen string
 	webCert   string
+	titles    bool
 	herdr     string
 }
 
@@ -72,6 +73,7 @@ func installAgent(args []string) error {
 	fs.BoolVar(&o.web, "web", false, "also serve the browser pad (tally serve --web)")
 	fs.StringVar(&o.webListen, "web-listen", "", "address for --web (default :47825)")
 	fs.StringVar(&o.webCert, "web-cert", "", "certificate for --web: tailscale (default) or self")
+	fs.BoolVar(&o.titles, "titles", false, "also send each agent's session title to signed-in phones and browsers, to name agents by (tally serve --titles)")
 	fs.StringVar(&o.herdr, "herdr", "", herdrFlagHelp+" (default auto)")
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	fs.Parse(args)
@@ -126,6 +128,9 @@ func (o agentOptions) serveArgs() []string {
 	}
 	if o.webCert != "" {
 		args = append(args, "--web-cert", o.webCert)
+	}
+	if o.titles {
+		args = append(args, "--titles")
 	}
 	if o.noDevice {
 		args = append(args, "--no-device")

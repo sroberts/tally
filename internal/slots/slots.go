@@ -9,7 +9,11 @@
 // simply agents[n-1], and the key that lights is the key that jumps there.
 package slots
 
-import "github.com/sroberts/tally/internal/herdr"
+import (
+	"strconv"
+
+	"github.com/sroberts/tally/internal/herdr"
+)
 
 // DefaultSlots is the number of Fleet keys.
 const DefaultSlots = 6
@@ -38,6 +42,7 @@ type State struct {
 	FPane    *string           // focused agent's pane id, even beyond the slots
 	Space    string            // name of the focused agent's space; "" when none
 	Labels   map[string]string // workspace id → its space name, for every space
+	Tabs     map[string]string // tab id → its name; "" when unnamed
 }
 
 // Compute maps a snapshot onto n slots.
@@ -46,7 +51,14 @@ func Compute(s *herdr.Snapshot, n int) State {
 	for _, w := range s.Workspaces {
 		labels[w.ID] = w.Label
 	}
-	st := State{Slots: make([]*Slot, n), Labels: labels}
+	tabs := make(map[string]string, len(s.Tabs))
+	for _, t := range s.Tabs {
+		// The herdr TUI labels an unnamed tab with its number: no name.
+		if t.Label != strconv.Itoa(t.Number) {
+			tabs[t.ID] = t.Label
+		}
+	}
+	st := State{Slots: make([]*Slot, n), Labels: labels, Tabs: tabs}
 	for i, a := range s.Agents {
 		slot := Slot{Agent: a, Code: code(a.Status)}
 		if i < n {

@@ -202,10 +202,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chip > span { position: relative; }
 .chip.focused::after { border: 2px solid var(--ink); }
 .chip:active { filter: brightness(.92); }
-.roster.big { --chip: 44px; padding: var(--sm); gap: var(--sm); }
-.roster.big .space-row { height: auto; flex-direction: column; align-items: stretch; gap: var(--xs); }
-.roster.big .sp-name { width: auto; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
-.roster.big .chips { flex-wrap: wrap; overflow: visible; }
 /* The section's "all" link: small type, a 44px target. */
 .section .all { font-size: 11px; letter-spacing: .5px; color: var(--ink2); padding: 15px 0 15px var(--sm); margin: -15px 0; }
 .strip #sheet-summary { margin-left: var(--xs); }
@@ -267,6 +263,59 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 .alert { position: fixed; inset: 0; border: 6px solid var(--amber); pointer-events: none; z-index: 5; }
 .alert[hidden] { display: none; }
+
+/* --- Every-agent sheet ---------------------------------------------------- */
+
+.sheet-head { position: sticky; top: calc(-1 * env(safe-area-inset-top)); z-index: 1; background: var(--surface);
+  padding-top: env(safe-area-inset-top); margin-top: calc(-1 * env(safe-area-inset-top)); }
+.find { padding: var(--s) var(--m) 0; border-bottom: 1px solid var(--hairline); }
+.find input {
+  width: 100%; height: 44px; padding: 0; background: transparent; color: var(--ink);
+  border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; outline: none;
+  font: 16px var(--mono); -webkit-appearance: none; appearance: none; -webkit-user-select: text; user-select: text;
+}
+.find input::placeholder { color: var(--ink2); }
+.find input:focus-visible { border-bottom-color: var(--ink); }
+.find input::-webkit-search-cancel-button { display: none; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--s) var(--xs); padding: var(--s) 0 var(--sm); }
+@media (max-height: 700px) {
+  /* Short screens: one row that scrolls, so the list keeps the room. */
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--m)); padding: var(--s) var(--m); }
+  .filters::-webkit-scrollbar { display: none; }
+}
+.filters button { flex-shrink: 0; min-height: 36px; padding: 0 var(--sm); display: flex; align-items: center; gap: 6px;
+  font: 12px var(--mono); color: var(--ink2); border: 1px solid var(--hairline); border-radius: var(--radius); position: relative; }
+.filters button::before { content: ""; position: absolute; inset: -4px 0; } /* a 44 px target */
+.filters button .c { font-variant-numeric: tabular-nums; opacity: .8; }
+.filters button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.filters button:disabled { opacity: .45; }
+.filters i { width: 8px; height: 8px; display: block; background: var(--dot); }
+
+.agent-list .grp { display: flex; justify-content: space-between; gap: var(--s); padding: var(--sm) var(--sm) var(--xs);
+  font: 11px var(--mono); color: var(--ink2); letter-spacing: .3px; }
+.agent-list .grp + .arow, .agent-list .arow + .arow { border-top: 1px solid var(--hairline); }
+.agent-list .grp:not(:first-child) { border-top: 1px solid var(--hairline); margin-top: var(--xs); }
+.arow { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 3px var(--sm); align-items: center;
+  width: 100%; min-height: 52px; padding: var(--s) var(--sm); text-align: left; color: var(--ink); position: relative; }
+.arow:active { background: rgb(var(--key) / .35); }
+.arow:disabled { opacity: .55; }
+.arow .sw { width: 10px; height: 10px; grid-row: 1 / 3; background: var(--sw, transparent); border: 1px solid var(--hairline); }
+.arow .lb { grid-column: 2 / 4; font: 15px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arow .lb.none { color: var(--ink2); }
+.arow .meta { font: 11px var(--mono); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arow .meta { grid-column: 2; grid-row: 2; }
+.arow .st { grid-column: 3; grid-row: 2; justify-self: end; font: 11px var(--mono); white-space: nowrap; }
+.arow .st .tw { color: var(--ink2); font-variant-numeric: tabular-nums; }
+.arow .st .tw:not(:empty)::before { content: " · "; }
+/* No title or tab name: one line, the position and the state. */
+.arow.bare { min-height: 44px; }
+.arow.bare .lb { grid-column: 2; }
+.arow.bare .st { grid-row: 1; }
+.arow.bare .sw { grid-row: 1; }
+.arow[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: var(--ink); }
+.agent-list .none-found { padding: var(--m) var(--sm); font: 13px var(--mono); color: var(--ink2); display: flex; align-items: center; gap: var(--sm); }
+.agent-list .none-found button { margin-left: auto; min-height: 44px; font: 13px var(--mono); color: var(--ink); text-decoration: underline; }
+#sheet-hint code { font: 11px var(--mono); color: var(--ink); }
 
 /* --- Settings sheet ----------------------------------------------------- */
 

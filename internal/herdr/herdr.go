@@ -69,6 +69,9 @@ func (e *OfflineError) Unwrap() error { return e.Err }
 // connection and then closes it, so every call dials afresh.
 type Client struct {
 	Path string
+	// Titles makes Snapshot read each agent's terminal title as well
+	// (tally serve --titles). Off, titles are never decoded.
+	Titles bool
 }
 
 // New returns a client for the socket at path.
@@ -171,11 +174,35 @@ func (c *Client) Ping() error {
 
 // Snapshot reads one authoritative session.snapshot.
 func (c *Client) Snapshot() (*Snapshot, error) {
+	var raw json.RawMessage
+	if err := c.Call("session.snapshot", nil, &raw); err != nil {
+		return nil, err
+	}
 	var res struct {
 		Snapshot Snapshot `json:"snapshot"`
 	}
-	if err := c.Call("session.snapshot", nil, &res); err != nil {
+	if err := json.Unmarshal(raw, &res); err != nil {
 		return nil, err
+	}
+	if c.Titles {
+		var t struct {
+			Snapshot struct {
+				Agents []struct {
+					PaneID string `json:"pane_id"`
+					Title  string `json:"terminal_title_stripped"` // without herdr's spinner
+				} `json:"agents"`
+			} `json:"snapshot"`
+		}
+		if err := json.Unmarshal(raw, &t); err != nil {
+			return nil, err
+		}
+		titles := make(map[string]string, len(t.Snapshot.Agents))
+		for _, a := range t.Snapshot.Agents {
+			titles[a.PaneID] = a.Title
+		}
+		for i := range res.Snapshot.Agents {
+			res.Snapshot.Agents[i].Title = titles[res.Snapshot.Agents[i].PaneID]
+		}
 	}
 	return &res.Snapshot, nil
 }

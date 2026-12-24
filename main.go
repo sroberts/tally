@@ -23,10 +23,11 @@ const usage = `usage: tally <command> [arguments]
 
 commands:
   serve [--remote] [--listen ADDR] [--web] [--web-listen ADDR] [--web-cert tailscale|self]
-        [--no-device] [--port PATH] [--slots N] [--herdr core|tui|auto] [--verbose]
+        [--titles] [--no-device] [--port PATH] [--slots N] [--herdr core|tui|auto] [--verbose]
                                    keep the MacroPad's lights in step with herdr;
                                    --remote also serves paired phones on :47824,
-                                   --web serves the browser pad over HTTPS on :47825
+                                   --web serves the browser pad over HTTPS on :47825,
+                                   --titles names their agents by session title
   status [--json] [--slots N] [--herdr core|tui|auto]
                                    show herdr's agents in slot order (--json prints the frame)
   frame [--port PATH] '<json>'     send one raw frame to the MacroPad ('-' reads stdin)
@@ -39,7 +40,7 @@ commands:
                                    or write the CA to trust for --web-cert self;
                                    with no flags, show where to open it
   install-agent [--remote] [--listen ADDR] [--web] [--web-listen ADDR] [--web-cert MODE]
-                [--no-device] [--port PATH] [--slots N] [--herdr core|tui|auto]
+                [--titles] [--no-device] [--port PATH] [--slots N] [--herdr core|tui|auto]
                                    run tally serve at login (LaunchAgent or systemd unit), and now
   uninstall-agent                  stop and remove the background agent
   doctor [--herdr core|tui|auto]   check herdr, its settings, the agent, the browser pad and the MacroPad
