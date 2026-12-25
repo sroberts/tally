@@ -102,6 +102,7 @@ function connect() {
     s.lastHeard = Date.now();
     s.nextID = 1;
     s.inFlight.clear();
+    s.sentFor.clear();
   };
   ws.onmessage = (ev) => {
     s.lastHeard = Date.now();
@@ -113,6 +114,7 @@ function connect() {
     if (s.ws !== ws) return;
     s.ws = null;
     s.inFlight.clear();
+    s.sentFor.clear();
     if (ev.code === 1008) return signedOut();
     drop(opened ? (ev.reason || "closed") : "can't reach tally", opened);
   };
@@ -156,6 +158,7 @@ function suspend() {
     ws.close(1000, "paused");
   }
   s.inFlight.clear();
+  s.sentFor.clear();
   s.phase = "connecting";
   s.alert.update(s.frame, "stale", s.talking, Date.now());
 }
@@ -790,7 +793,7 @@ function renderList(box, list, f, link, now, connected) {
   const rows = L.findAgents(list, query, s.findFilter);
   const live = L.isLive(f, link);
   const shape = JSON.stringify([query, s.findFilter, live, rows.map((r) => [r.name,
-    r.agents.map((i) => { const a = list.agents[i]; return [a.pane, a.s, L.agentLabel(list, i), L.tabName(list, i), list.focus === i]; })])]);
+    r.agents.map((i) => { const a = list.agents[i]; return [a.pane, a.s, L.agentName(list, i), L.agentLabel(list, i), L.tabName(list, i), list.focus === i]; })])]);
   if (box.dataset.shape !== shape) {
     box.dataset.shape = shape;
     box.replaceChildren();
