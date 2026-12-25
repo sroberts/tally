@@ -136,6 +136,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .readout { display: flex; min-width: 0; font: 300 var(--hero)/1.1 var(--mono); letter-spacing: -.02em; color: var(--hero-color, rgb(229 229 229 / .6)); }
 .readout .sp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .readout .no { flex-shrink: 0; }
+/* The focused agent's title or tab, when tally sends one. */
+.row.label { display: block; font: 13px/18px var(--mono); color: var(--screen-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -2px; }
+.row.label:empty { display: none; }
 .sub { gap: var(--s); font: 13px var(--mono); min-height: 18px; }
 .state { flex-shrink: 0; white-space: nowrap; }
 .detail { color: rgb(229 229 229 / .62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -177,6 +180,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tile .tw { flex-shrink: 0; }
 .tile .foot { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s); min-width: 0; line-height: 1.2; }
 .tile .more { font: 11px var(--mono); opacity: .85; flex-shrink: 0; }
+/* A named tile: its title or tab in the head, its place after the word. */
+.tile .at { font: 11px var(--mono); opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-right: auto; }
+.tile .at:empty { display: none; }
+.tile .at::before { content: "· "; }
+.tile.named .name { font: 500 14px/1.2 var(--sans); letter-spacing: -.01em; }
+.tile .word { flex-shrink: 0; }
 .tile .name { line-height: 1.2; }
 @media (max-height: 700px) { .next .tile .in { padding: 6px var(--s); } }
 .tile.empty .word { opacity: .5; }

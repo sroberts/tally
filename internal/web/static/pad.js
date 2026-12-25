@@ -192,7 +192,7 @@ function handle(m) {
       s.agents = a;
       s.agentsAt = Date.now();
       if (a.focus != null) {
-        const said = `${L.agentName(a, a.focus)}, ${L.shortWords[a.agents[a.focus].s]}`;
+        const said = [L.agentName(a, a.focus), L.agentLabel(a, a.focus), L.shortWords[a.agents[a.focus].s]].filter(Boolean).join(", ");
         if (a.agents[a.focus].pane !== s.announced) announce(said);
         s.announced = a.agents[a.focus].pane;
       }
@@ -308,7 +308,7 @@ function build() {
   const next = $("next");
   for (let p = 0; p < upNextSize; p++) {
     const b = layers(el("button", "face tile empty"));
-    b.innerHTML += `<span class="in"><span class="head"><span class="name"><span class="sp"></span><span class="no"></span></span><span class="tw"></span></span><span class="foot"><span class="word">—</span><span class="more"></span></span></span>`;
+    b.innerHTML += `<span class="in"><span class="head"><span class="name"><span class="sp"></span><span class="no"></span></span><span class="tw"></span></span><span class="foot"><span class="word">—</span><span class="at"></span><span class="more"></span></span></span>`;
     b.addEventListener("click", () => focusPane(tilePane[p]));
     tiles[p] = b;
     next.append(b);
@@ -537,6 +537,9 @@ function render() {
   const hero = $("hero");
   setText(hero.querySelector(".sp"), fa ? L.spaceName(s.agents, fa.sp) : slot ?? "--");
   setText(hero.querySelector(".no"), fa ? `·${fa.n}` : "");
+  const fl = fa ? L.agentLabel(s.agents, s.agents.focus) : "";
+  setText($("hero-label"), fl);
+  $("hero-label").title = fl;
   const hg = live && f.fstate ? L.slotGlow(f.fstate) : null;
   const hc = hg ? (hg.hue === "gray" ? "#e5e5e5" : colors[hg.hue]) : "rgb(229 229 229 / .6)";
   hero.style.setProperty("--hero-color", hc);
@@ -583,15 +586,21 @@ function render() {
     const flash = a ? flashOf(`pane:${a.pane}`, now) : null;
     paintFace(t, look, now, rm, flash, !!a);
     t.disabled = !connected || !a;
-    setText(t.querySelector(".sp"), a ? L.spaceName(list, a.sp) : "");
-    setText(t.querySelector(".no"), a ? `·${a.n}` : "");
+    // Named by its title or tab when it has one, its place moving to the
+    // foot; else by its place, as before.
+    const label = a ? L.agentLabel(list, i) : "";
+    t.classList.toggle("named", !!label);
+    setText(t.querySelector(".sp"), label || (a ? L.spaceName(list, a.sp) : ""));
+    setText(t.querySelector(".no"), a && !label ? `·${a.n}` : "");
+    setText(t.querySelector(".at"), label ? L.agentName(list, i) : "");
+    t.title = label ? `${L.agentName(list, i)} · ${label}` : "";
     const w = L.agentWait(a, aElapsed);
     setText(t.querySelector(".tw"), w !== null ? L.wait(w) : "");
     setText(t.querySelector(".word"), a ? L.shortWords[a.s] : p === 0 && list ? "nothing waiting" : "—");
     const extra = p === upNextSize - 1 && list ? list.queue.length - upNextSize : 0;
     setText(t.querySelector(".more"), extra > 0 ? `+${extra} more` : "");
     t.setAttribute("aria-label", a
-      ? `${L.agentName(list, i)}, ${L.shortWords[a.s]}${w !== null ? `, ${L.wait(w)}` : ""}${look.focused ? ", focused" : ""}`
+      ? [L.agentName(list, i), label, L.shortWords[a.s], w !== null ? L.wait(w) : "", look.focused ? "focused" : ""].filter(Boolean).join(", ")
       : "nothing waiting");
   });
 
