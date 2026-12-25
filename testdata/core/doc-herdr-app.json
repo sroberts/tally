@@ -11,7 +11,7 @@
      "tabs": [
       {
        "id": "tbc077c4947b2d1f8c79eda623d0d62cf9",
-       "name": "SECRET-109",
+       "name": "tab-label-1",
        "root": {
         "id": "tbc077c4947b2d1f8c79eda623d0d62cf9",
         "type": "row",
@@ -35,7 +35,7 @@
      "tabs": [
       {
        "id": "tbbe0c7ef5fc1c056fb3e9317cf4d95a28",
-       "name": "SECRET-111",
+       "name": "tab-label-2",
        "root": {
         "id": "tbbe0c7ef5fc1c056fb3e9317cf4d95a28",
         "type": "row",
@@ -59,7 +59,7 @@
      "tabs": [
       {
        "id": "tbd8cfe73635d6b494d1775053b0c14d5f",
-       "name": "SECRET-113",
+       "name": "tab-label-3",
        "root": {
         "id": "tbd8cfe73635d6b494d1775053b0c14d5f",
         "type": "row",
@@ -83,7 +83,7 @@
      "tabs": [
       {
        "id": "tb58be5e3484ae44e2d11a23b9c07ad234",
-       "name": "SECRET-115",
+       "name": "tab-label-4",
        "root": {
         "id": "tb58be5e3484ae44e2d11a23b9c07ad234",
         "type": "row",
@@ -107,7 +107,7 @@
      "tabs": [
       {
        "id": "tb47f262e402d12bb1a0fa6eed67d8593f",
-       "name": "SECRET-117",
+       "name": "tab-label-5",
        "root": {
         "id": "tb47f262e402d12bb1a0fa6eed67d8593f",
         "type": "row",
@@ -124,7 +124,7 @@
       },
       {
        "id": "tbfea61a9101041ba3a6085a1c452d89ed",
-       "name": "SECRET-118",
+       "name": "tab-label-6",
        "root": {
         "id": "tbfea61a9101041ba3a6085a1c452d89ed",
         "type": "row",
@@ -148,7 +148,7 @@
      "tabs": [
       {
        "id": "tb241e756b66f8a0c4341144ac9a05cc6e",
-       "name": "SECRET-120",
+       "name": "tab-label-7",
        "root": {
         "id": "tb241e756b66f8a0c4341144ac9a05cc6e",
         "type": "row",
@@ -172,7 +172,7 @@
      "tabs": [
       {
        "id": "tb442e00bdf238cf1dbcd19f7659b05b10",
-       "name": "SECRET-122",
+       "name": "tab-label-8",
        "root": {
         "id": "tb442e00bdf238cf1dbcd19f7659b05b10",
         "type": "row",
@@ -196,7 +196,7 @@
      "tabs": [
       {
        "id": "tbd6aa10eca8b9542a23cbf54463495981",
-       "name": "SECRET-124",
+       "name": "tab-label-9",
        "root": {
         "id": "tbd6aa10eca8b9542a23cbf54463495981",
         "type": "row",

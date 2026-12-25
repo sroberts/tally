@@ -12,7 +12,7 @@ import (
 // actions default to the focused agent, as the phone's do.
 func act(args []string) error {
 	fs := flag.NewFlagSet("act", flag.ExitOnError)
-	target := fs.String("target", "", "pane id for DRIVE actions (default: the focused agent)")
+	target := fs.String("target", "", "pane id for DRIVE actions (default: the focused agent) and focus_pane")
 	slot := fs.Int("slot", 0, "slot for focus_slot, from 1")
 	text := fs.String("text", "", "text for insert_text")
 	dry := fs.Bool("dry-run", false, "print the herdr calls instead of making them")

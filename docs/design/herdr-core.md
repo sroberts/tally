@@ -25,7 +25,7 @@ Both backends produce the same `herdr.Snapshot` and drive the same `actions.Writ
 - **Space label.** The space's `name`, which fills the frame's optional `space` field.
 - **Focus.** herdr-core has none. With `Client.App` set, `Snapshot` asks the window for `{"status":true}`, whose `focused_pane` is a layout node id, and maps it to that block's terminal. The status read gives up after 500 ms, so a hung window can't stall the lights or an action. A closed window means no focus, not an error.
 
-Only ids, states, turns and the `herdr.space`, `herdr.tab` and `herdr.seen` labels are declared. Cwd, argv, title, screen, terminal names, other labels, space folders, tab names and the status message are dropped while decoding; `testdata/core/` holds scrubbed captures with `SECRET-` canaries that the decoder test checks.
+Only ids, states, turns, the `herdr.space`, `herdr.tab` and `herdr.seen` labels, and the layout's space and tab names are declared. Cwd, argv, title, screen, terminal names, other labels, space folders and the status message are dropped while decoding; `testdata/core/` holds scrubbed captures with `SECRET-` canaries that the decoder test checks. The one exception is opt-in: with `tally serve --titles`, `Snapshot` decodes `terminal.list` a second time for each terminal's address and title, so clients can name agents by what they're working on. Without it the title is never decoded. Title changes raise only `title` events, which don't wake the daemon, so a new title shows within the 2 s safety poll.
 
 ## Connected machines
 
@@ -55,7 +55,7 @@ The window's focus changes raise no core event, so they reach the pads within th
 | DRIVE keys | `pane.send_keys` | `terminal.keys` (same key names) |
 | compact | `pane.send_text` + `enter` | `terminal.send` (paste and Enter in one call, through `actions.Submitter`) |
 | insert_text | `pane.send_text` | refused (below) |
-| focus_slot, next, prev, attention, last | `pane.focus` | window `agent.focus {terminal}` |
+| focus_slot, focus_pane, next, prev, attention, last | `pane.focus` | window `agent.focus {terminal}` |
 | zoom | `pane.zoom` | window `pane.zoom {pane}`: the window's focused pane when it shows the terminal, else the first pane that does in layout order |
 | new_claude, resume_claude | `pane.get`, `tab.create`, `pane.send_input` | `terminal.get` for the cwd (the foreground program's, else the terminal's) and space, then window `tab.new {space, folder, argv, focus: true}` through `actions.Opener` |
 

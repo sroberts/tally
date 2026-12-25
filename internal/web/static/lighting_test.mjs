@@ -253,3 +253,137 @@ test("drive actions carry the target; fleet actions never do", () => {
   const long = L.actionMessage(4, "insert_text", "w1:p1", { text: "x".repeat(5000) });
   assert.equal(long.text.length, 4000);
 });
+
+// --- Agents: the up-next queue and the roster (browser pad only) -----------
+
+function agentsMsg(over = {}) {
+  return L.parseAgents({
+    t: "agents", v: 3, seq: 0, spaces: ["vibe-macro", "tally"],
+    agents: [
+      { s: "W", pane: "w1:p1", sp: 0, n: 1 },
+      { s: "N", pane: "w1:p2", sp: 0, n: 2, since: 312 },
+      { s: "G", pane: "w2:p1", sp: 1, n: 1, since: 95 },
+      { s: "R", pane: "w2:p3", sp: 1, n: 2 },
+      { s: "N", pane: "w2:p4", sp: 1, n: 3, since: 20 },
+    ],
+    queue: [1, 4, 2], focus: 1, more: 0, ...over,
+  });
+}
+
+test("agents message parses leniently", () => {
+  const a = L.parseAgents({ spaces: ["x", 7], agents: [{ s: "Z", pane: "p1", sp: "0" }, null, { s: "N" }, { s: "G", pane: "p2", sp: 1, n: 1 }],
+    queue: [1, 9, -1, 1, "0", 0], focus: 5, more: -3 });
+  assert.deepEqual(a.spaces, ["x", ""]);
+  assert.equal(a.agents.length, 2);
+  assert.deepEqual(a.agents[0], { s: "U", pane: "p1", sp: -1, n: 0, since: null });
+  assert.deepEqual(a.queue, [1, 0]);
+  assert.equal(a.focus, null);
+  assert.equal(a.more, 0);
+  assert.deepEqual(L.parseAgents({}).agents, []);
+});
+
+test("agents are named by space and place", () => {
+  const a = agentsMsg();
+  assert.equal(L.agentName(a, 1), "vibe-macro·2");
+  assert.equal(L.agentName(a, 4), "tally·3");
+  const blank = L.parseAgents({ spaces: [" "], agents: [{ s: "W", pane: "p", sp: 0, n: 4 }, { s: "W", pane: "q", sp: 3, n: 1 }] });
+  assert.equal(L.agentName(blank, 0), "s1·4");
+  assert.equal(L.agentName(blank, 1), "s4·1");
+});
+
+test("up next follows the queue and pads with empty tiles", () => {
+  const a = agentsMsg();
+  assert.deepEqual(L.upNext(a), [1, 4, 2, null]);
+  assert.deepEqual(L.upNext(null), [null, null, null, null]);
+  const f = frame({ slots: ["W", "N", "G", "R", "N"], focus: 2, fstate: "N" });
+  assert.deepEqual(L.queueTile(0, f, a, "live"), { glow: amberPulse, focused: true, emphasis: 1 });
+  assert.deepEqual(L.queueTile(1, f, a, "live"), { glow: amberPulse, focused: false, emphasis: L.unfocused });
+  assert.deepEqual(L.queueTile(2, f, a, "live").glow, G("green"));
+  assert.equal(L.queueTile(3, f, a, "live").glow, null);
+});
+
+test("up next and the roster go dark unless live", () => {
+  const a = agentsMsg();
+  const f = frame({ slots: ["W", "N"] });
+  for (const link of ["stale", "none"]) {
+    assert.equal(L.queueTile(0, f, a, link).glow, null, link);
+    assert.equal(L.chip(1, f, a, link).glow, null, link);
+  }
+  assert.equal(L.queueTile(0, { ...f, herdr: false }, a, "live").glow, null);
+});
+
+test("roster chips light by state and mark the focus", () => {
+  const a = agentsMsg();
+  const f = frame({ slots: ["W", "N"], focus: 2, fstate: "N" });
+  assert.deepEqual(L.chip(0, f, a, "live"), { glow: G("blue", "breathe"), focused: false, emphasis: L.unfocused });
+  assert.deepEqual(L.chip(1, f, a, "live"), { glow: amberPulse, focused: true, emphasis: 1 });
+  assert.deepEqual(L.chip(3, f, a, "live").glow, G("gray", "solid", 0.6));
+  assert.equal(L.chip(9, f, a, "live").glow, null);
+});
+
+test("roster groups agents by space in sidebar order", () => {
+  assert.deepEqual(L.roster(agentsMsg()), [
+    { sp: 0, name: "vibe-macro", agents: [0, 1] },
+    { sp: 1, name: "tally", agents: [2, 3, 4] },
+  ]);
+  assert.deepEqual(L.roster(null), []);
+});
+
+test("blocked and done agents count up from their since", () => {
+  const a = agentsMsg();
+  assert.equal(L.agentWait(a.agents[1], 3.7), 315);
+  assert.equal(L.agentWait(a.agents[2], 0), 95);
+  assert.equal(L.agentWait(a.agents[0], 5), null);
+  assert.equal(L.agentWait({ s: "N", since: null }, 5), null);
+});
+
+test("up next summary and the next agent", () => {
+  const a = agentsMsg();
+  assert.equal(L.upNextSummary(a), "2 waiting · 1 done");
+  assert.equal(L.upNextSummary(agentsMsg({ queue: [] })), "nothing waiting");
+  assert.equal(L.upNextSummary(agentsMsg({ queue: [2] })), "1 done");
+  assert.equal(L.nextUp(a), 4); // the head is focused: the one after it
+  assert.equal(L.nextUp(agentsMsg({ focus: 0 })), 1);
+  assert.equal(L.nextUp(agentsMsg({ queue: [1] })), null);
+});
+
+test("focus_pane names the tapped pane, not the focused one", () => {
+  assert.deepEqual(L.actionMessage(5, "focus_pane", "w1:p2", { pane: "w2:p4" }), { t: "action", id: 5, name: "focus_pane", target: "w2:p4" });
+  assert.equal(L.actionMessage(6, "focus_pane", "w1:p2"), null);
+});
+
+function namedMsg() {
+  return L.parseAgents({
+    t: "agents", v: 3, seq: 0, spaces: ["vibe-macro", "tally"], tabs: ["firmware", "", "docs"],
+    agents: [
+      { s: "W", pane: "w1:p1", sp: 0, tb: 0, n: 1, title: "Tune the LED fade" },
+      { s: "N", pane: "w1:p2", sp: 0, tb: 0, n: 2, since: 312 },
+      { s: "G", pane: "w2:p1", sp: 1, tb: 1, n: 1, since: 95, title: "  Fix the hold timer " },
+      { s: "R", pane: "w2:p3", sp: 1, tb: 2, n: 2 },
+      { s: "U", pane: "w2:p4", sp: 1, tb: 9, n: 3, title: 7 },
+    ],
+    queue: [1, 2], focus: 1, more: 0,
+  });
+}
+
+test("agents are labelled by title, then tab name", () => {
+  const a = namedMsg();
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => L.agentLabel(a, i)), ["Tune the LED fade", "firmware", "Fix the hold timer", "docs", ""]);
+  assert.equal(L.tabName(a, 4), ""); // a tb past the list
+  assert.equal(L.agentLabel(agentsMsg(), 0), ""); // an older tally sends neither
+});
+
+test("find agents by words in their names, within a state", () => {
+  const a = namedMsg();
+  const ids = (rows) => rows.map((r) => [r.name, r.agents]);
+  assert.deepEqual(ids(L.findAgents(a)), [["vibe-macro", [0, 1]], ["tally", [2, 3, 4]]]);
+  assert.deepEqual(ids(L.findAgents(a, "HOLD")), [["tally", [2]]]);
+  assert.deepEqual(ids(L.findAgents(a, "fix timer")), [["tally", [2]]]); // every word, any order
+  assert.deepEqual(ids(L.findAgents(a, "firmware")), [["vibe-macro", [0, 1]]]); // a tab names both its agents
+  assert.deepEqual(ids(L.findAgents(a, "tally·3")), [["tally", [4]]]);
+  assert.deepEqual(ids(L.findAgents(a, "vibe")), [["vibe-macro", [0, 1]]]); // the space name
+  assert.deepEqual(ids(L.findAgents(a, "", "idle")), [["tally", [3, 4]]]);
+  assert.deepEqual(ids(L.findAgents(a, "fade", "N")), []);
+  assert.deepEqual(L.findAgents(null, "x"), []);
+  assert.deepEqual(L.filterCounts(a), { all: 5, N: 1, G: 1, W: 1, idle: 2 });
+});

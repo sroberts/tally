@@ -70,11 +70,12 @@ The client sends action names and a target pane id. tally owns the single table 
 | `scroll_up` / `scroll_down` | ▲ / ▼ | `send_keys up` / `send_keys down` |
 | `insert_text` | TALK | `send_text <text>` (no Enter; you press ENTER) |
 
-### FLEET actions (no target, or a slot)
+### FLEET actions (no target, a slot, or a pane to focus)
 
 | Action | Key | Host behavior |
 | --- | --- | --- |
 | `focus_slot n` | A1–A6 | `pane.focus` on `agents[n-1].pane_id` from the current snapshot |
+| `focus_pane pane` | a tile or chip in the agents list | `pane.focus` on that pane, when it's an agent in the current snapshot |
 | `focus_attention` | ATTN | Focus the agent blocked longest (`blocked_since` oldest) |
 | `next_agent` / `prev_agent` | swipe | Focus the neighbor of the focused agent in `agents[]`, wrapping |
 | `last_pane` | LAST | Focus the previous focused pane tally tracked across snapshots |
@@ -141,7 +142,7 @@ Dependencies: `github.com/coder/websocket`, `github.com/grandcat/zeroconf` for B
 - Actions are never retried. A dropped action stays dropped.
 - Every frame comes from one snapshot. Events only invalidate.
 - Slot n = `agents[n-1]`, never re-sorted.
-- No titles, cwds or terminal output leave the host. Frames carry ids, state codes, timers and the focused space label only.
+- No cwds or terminal output leave the host. Frames carry ids, state codes, timers and the focused space label only; the `agents` message adds space and tab names, and session titles only when tally serve runs with `--titles`.
 - The serial path stays read-only. Only `--remote`, `--web` and `tally act` construct the herdr `Writer`.
 - Nothing is accepted before auth.
 

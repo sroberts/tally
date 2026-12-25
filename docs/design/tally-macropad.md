@@ -132,7 +132,7 @@ Milestone 3 built 1 to 4 (`internal/daemon`, `device.Link`) and `tally serve` wi
 
 ### Slot computation
 
-Slot n is the snapshot's `agents[n-1]`. Under the default `spaces` sort, herdr draws the Agent sidebar straight from that list, and `focus_agent` indexes it. The server builds the list by walking workspaces, then tabs, then each tab's panes in layout order, and Tally keeps that order rather than recomputing it (herdr v0.9.3: `collect_agent_infos` in `src/app/agents.rs`, `ordered_agent_pane_ids` in `src/client/shell/agent_sidebar.rs`). The first 6 agents become slots 1 to 6; the rest count toward `overflow`.
+Slot n is the snapshot's `agents[n-1]`. Under the default `spaces` sort, herdr draws the Agent sidebar straight from that list, and `focus_agent` indexes it. The server builds the list by walking workspaces, then tabs, then each tab's panes in layout order, and Tally keeps that order rather than recomputing it (herdr v0.9.3: `collect_agent_infos` in `src/app/agents.rs`, `ordered_agent_pane_ids` in `src/client/shell/agent_sidebar.rs`). The first 6 agents become slots 1 to 6; the rest count toward `overflow`. That limit is the pad's six keys: the browser pad and phones also get every agent and the up-next order from protocol v3's `agents` message (`docs/design/many-agents.md`).
 
 The focused slot is the agent whose pane matches the snapshot's focused pane id, or none when the focus is a plain shell.
 
@@ -324,7 +324,7 @@ Tally only reads herdr's socket and never writes to it, so the worst a Tally bug
 ### Security and privacy
 
 - **Read-only herdr access.** Tally calls `ping`, `session.snapshot`, and `events.subscribe` only. It never calls `pane.send_*`, `agent.prompt`, `agent.focus`, or any write method. Code review enforces this with a method allowlist in `internal/herdr`.
-- **Data minimization.** The snapshot decoder keeps ids, order, focus, `agent_status`, and each space's name (shown on the OLED, and in the daemon's frame log). It drops tab and pane titles, `cwd`, `tokens`, `agent_session`, and every other field before they reach memory or logs.
+- **Data minimization.** The snapshot decoder keeps ids, order, focus, `agent_status`, and each space's and tab's name (the space's is shown on the OLED, and in the daemon's frame log). It drops pane titles, `cwd`, `tokens`, `agent_session`, and every other field before they reach memory or logs. Pane titles are read only with `tally serve --titles`, for remote clients' agent lists; the pad's frame never carries one.
 - **Loopback only.** The HTTP endpoint binds `127.0.0.1:47823` and serves read-only JSON. A local process can read slot states; it cannot change anything.
 - **No serial command surface.** The firmware accepts `state` and `ping` only. Nothing received over serial can trigger HID output.
 - **Logs.** `~/Library/Logs/tally.log`: start, device connect and disconnect, herdr offline and back, and subscription errors; with `--verbose`, each new frame too (state codes and the focused space's name). No pane or tab title, cwd, or terminal output.

@@ -90,7 +90,7 @@ type Submitter interface {
 // Request is one action from a client.
 type Request struct {
 	Name   string
-	Target string // pane id; DRIVE actions only
+	Target string // pane id; DRIVE actions and focus_pane only
 	Slot   int    // focus_slot only, from 1
 	Text   string // insert_text only
 }
@@ -154,6 +154,7 @@ var drive = map[string]step{
 // an existing pane.
 var fleet = map[string]func(t *Table, snap *herdr.Snapshot, r Request) error{
 	"focus_slot":      (*Table).focusSlot,
+	"focus_pane":      (*Table).focusPane,
 	"focus_attention": (*Table).focusAttention,
 	"next_agent":      func(t *Table, s *herdr.Snapshot, _ Request) error { return t.neighbor(s, 1) },
 	"prev_agent":      func(t *Table, s *herdr.Snapshot, _ Request) error { return t.neighbor(s, -1) },
@@ -198,6 +199,9 @@ func (t *Table) Do(r Request) error {
 	if r.Name == "focus_slot" && r.Slot < 1 {
 		return fail(BadAction, "focus_slot needs a slot from 1")
 	}
+	if r.Name == "focus_pane" && r.Target == "" {
+		return fail(BadAction, "focus_pane needs a target")
+	}
 
 	snap, err := t.Snapshot()
 	if err != nil {
@@ -241,6 +245,16 @@ func (t *Table) focusSlot(s *herdr.Snapshot, r Request) error {
 		return fail(TargetGone, "no agent in slot %d", r.Slot)
 	}
 	return t.W.Focus(s.Agents[r.Slot-1].PaneID)
+}
+
+// focusPane focuses the agent in pane r.Target. A client names the pane it
+// showed, so a list that reorders between frame and tap can't move the tap
+// to another agent. Like a DRIVE target, it must be an agent pane now.
+func (t *Table) focusPane(s *herdr.Snapshot, r Request) error {
+	if agent(s, r.Target) == nil {
+		return fail(TargetGone, "%s is not an agent pane", r.Target)
+	}
+	return t.W.Focus(r.Target)
 }
 
 // focusAttention focuses the agent that has been blocked longest. Agents

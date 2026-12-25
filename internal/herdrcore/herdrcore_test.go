@@ -403,3 +403,33 @@ func TestHasLayout(t *testing.T) {
 		t.Errorf("null layout: %v, %v", ok, err)
 	}
 }
+
+// Titles come through only when the client is asked for them; tab names
+// always do, since the clients' agent lists show them.
+func TestSnapshotReadsTitlesOnlyWhenAsked(t *testing.T) {
+	path, _ := liveCore(t)
+	c := New(path)
+	snap, err := c.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range snap.Agents {
+		if a.Title != "" {
+			t.Fatalf("title read without Titles: %+v", a)
+		}
+	}
+	for _, tb := range snap.Tabs {
+		if !strings.HasPrefix(tb.Label, "tab-label-") {
+			t.Errorf("tab %s label = %q", tb.ID, tb.Label)
+		}
+	}
+	c.Titles = true
+	if snap, err = c.Snapshot(); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range snap.Agents {
+		if !strings.HasPrefix(a.Title, "SECRET-") {
+			t.Errorf("agent %s title = %q", a.PaneID, a.Title)
+		}
+	}
+}

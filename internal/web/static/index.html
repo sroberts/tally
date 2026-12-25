@@ -22,7 +22,6 @@
     <div class="row top">
       <span class="link" id="link"><i></i><span id="link-word">link</span></span>
       <span class="host" id="host"></span>
-      <span class="space" id="space"></span>
       <button class="settings" id="settings-open" aria-label="settings">
         <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true">
           <path d="M0 .5H16M0 6H16M0 11.5H16" />
@@ -31,21 +30,25 @@
       </button>
     </div>
     <div class="row hero">
-      <span class="readout" aria-hidden="true"><span class="ghost">88</span><span id="hero">--</span></span>
-      <span class="words">
-        <span class="state" id="state">connecting</span>
-        <span class="detail" id="detail"></span>
-      </span>
+      <span class="readout" id="hero"><span class="sp">--</span><span class="no"></span></span>
       <span class="wait" id="wait"></span>
+    </div>
+    <div class="row label" id="hero-label"></div>
+    <div class="row sub">
+      <span class="state" id="state">connecting</span>
+      <span class="detail" id="detail"></span>
     </div>
     <canvas class="trace" id="trace" aria-hidden="true"></canvas>
   </header>
 
   <div class="body">
-    <div class="section"><span class="n">01</span><span class="t">fleet</span><span class="rule"></span><span class="x" id="fleet-trailing"></span></div>
-    <div class="fleet" id="fleet" role="group" aria-label="agents"></div>
+    <div class="section"><span class="n">01</span><span class="t">up next</span><span class="rule"></span><span class="x" id="next-trailing"></span></div>
+    <div class="next" id="next" role="group" aria-label="up next"></div>
 
-    <div class="section"><span class="n">02</span><span class="t">drive</span><span class="rule"></span><span class="x" id="drive-trailing"></span></div>
+    <div class="section"><span class="n">02</span><span class="t">agents</span><span class="rule"></span><button class="x all" id="roster-open" aria-label="every agent"></button></div>
+    <div class="roster" id="roster" role="group" aria-label="agents"></div>
+
+    <div class="section"><span class="n">03</span><span class="t">drive</span><span class="rule"></span><span class="x" id="drive-trailing"></span></div>
     <div class="drive-wrap">
       <div class="drive" id="drive"></div>
       <form class="talk" id="talk" hidden>
@@ -60,13 +63,30 @@
       </form>
     </div>
 
-    <div class="section"><span class="n">03</span><span class="t">tools</span><span class="rule"></span></div>
+    <div class="section"><span class="n">04</span><span class="t">tools</span><span class="rule"></span></div>
     <div class="tools" id="tools"></div>
   </div>
   <div class="alert" id="alert" hidden></div>
+  <div class="sr" id="live" aria-live="polite"></div>
 </main>
 
-<section class="sheet" id="settings" hidden aria-label="settings">
+<section class="sheet" id="agents-sheet" hidden role="dialog" aria-modal="true" aria-label="every agent">
+  <div class="sheet-head">
+    <div class="strip"><span class="code">agt</span><span class="t">every agent <span id="sheet-summary"></span></span><button id="agents-close" class="done">done</button></div>
+    <div class="find">
+      <input type="search" id="find" placeholder="find an agent" aria-label="find an agent by title, tab or space"
+        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <div class="filters" id="filters" role="group" aria-label="show agents that are"></div>
+    </div>
+  </div>
+  <div class="module">
+    <div class="agent-list" id="agent-list"></div>
+  </div>
+  <p class="note" id="sheet-more"></p>
+  <p class="note" id="sheet-hint" hidden>Rows show tab names. To show what each agent is working on, start tally with <code>--titles</code> on the Mac (<code>tally install-agent --web --titles</code>).</p>
+</section>
+
+<section class="sheet" id="settings" hidden role="dialog" aria-modal="true" aria-label="settings">
   <div class="strip"><span class="code">set</span><span class="t">settings</span><button id="settings-close" class="done">done</button></div>
   <div class="module">
     <div class="mhead"><span class="n">01</span><span class="t">host</span></div>
@@ -88,7 +108,22 @@
     <form><button class="key compact wide" type="button" id="s-install"><span class="legend">add to home screen</span></button></form>
   </div>
   <div class="module">
-    <div class="mhead"><span class="n">04</span><span class="t">this browser</span></div>
+    <div class="mhead"><span class="n">04</span><span class="t">keys</span></div>
+    <dl class="spec keys-help">
+      <div><dt>1 – 4</dt><dd>up next</dd></div>
+      <div><dt>0 · space</dt><dd>most urgent</dd></div>
+      <div><dt>[ · ]</dt><dd>prev · next agent</dd></div>
+      <div><dt>y · n</dt><dd>yes · no</dd></div>
+      <div><dt>hold a</dt><dd>always</dd></div>
+      <div><dt>esc · ⏎ · tab</dt><dd>esc · enter · tab</dd></div>
+      <div><dt>m · r · o · c</dt><dd>mode · rewind · log · compact</dd></div>
+      <div><dt>t · b</dt><dd>talk · bg</dd></div>
+      <div><dt>shift n · shift r</dt><dd>new · resume</dd></div>
+      <div><dt>z · l · ▲ ▼</dt><dd>zoom · last · scroll</dd></div>
+    </dl>
+  </div>
+  <div class="module">
+    <div class="mhead"><span class="n">05</span><span class="t">this browser</span></div>
     <p class="note">signed in with tally's web password. tally web --list shows every signed-in browser; tally web --revoke signs one out.</p>
     <form method="post" action="/logout"><button class="key compact wide" type="submit"><span class="legend">sign out</span></button></form>
   </div>

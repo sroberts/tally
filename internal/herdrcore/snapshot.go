@@ -1,6 +1,7 @@
 package herdrcore
 
 import (
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,7 +37,8 @@ type terminal struct {
 }
 
 // layout is the part of the app's layout document tally declares: ids,
-// order and space names. Folders and tab names are dropped while decoding.
+// order and the names of spaces and tabs. Folders are dropped while
+// decoding.
 // Each machine keeps its own document; world joins them, with a connected
 // machine's ids prefixed by its name the way the app shows them (mm/t7).
 type layout struct {
@@ -51,6 +53,7 @@ type space struct {
 
 type tab struct {
 	ID   string `json:"id"`
+	Name string `json:"name"` // the tab's name in the app; "" when unnamed
 	Root node   `json:"root"`
 }
 
@@ -85,7 +88,7 @@ func (l layout) under(machine string) layout {
 	for _, sp := range l.Spaces {
 		ns := space{ID: prefixed(machine, sp.ID), Name: sp.Name}
 		for _, t := range sp.Tabs {
-			ns.Tabs = append(ns.Tabs, tab{ID: prefixed(machine, t.ID), Root: t.Root.under(machine)})
+			ns.Tabs = append(ns.Tabs, tab{ID: prefixed(machine, t.ID), Name: t.Name, Root: t.Root.under(machine)})
 		}
 		out.Spaces = append(out.Spaces, ns)
 	}
@@ -192,11 +195,15 @@ func (n node) terminals(out []string) []string {
 // the app window, not to herdr-core: FocusedPaneID is the terminal in the
 // window's focused pane when App is set and the window answers, else nil.
 func (c *Client) Snapshot() (*herdr.Snapshot, error) {
+	var raw json.RawMessage
+	if err := c.Call("terminal.list", nil, &raw); err != nil {
+		return nil, err
+	}
 	var list struct {
 		Terminals []terminal `json:"terminals"`
 		Machines  []machine  `json:"machines"` // added here, connected or not
 	}
-	if err := c.Call("terminal.list", nil, &list); err != nil {
+	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, err
 	}
 	l, machines, err := c.worldOf(list.Machines)
@@ -230,7 +237,34 @@ func (c *Client) Snapshot() (*herdr.Snapshot, error) {
 	if focus != "" {
 		s.FocusedPaneID = &focus
 	}
+	if c.Titles {
+		if err := addTitles(raw, s); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
+}
+
+// addTitles fills each agent's Title from terminal.list's answer, decoded a
+// second time for just the addresses and titles.
+func addTitles(raw json.RawMessage, s *herdr.Snapshot) error {
+	var t struct {
+		Terminals []struct {
+			Address string `json:"address"`
+			Title   string `json:"title"`
+		} `json:"terminals"`
+	}
+	if err := json.Unmarshal(raw, &t); err != nil {
+		return err
+	}
+	titles := make(map[string]string, len(t.Terminals))
+	for _, x := range t.Terminals {
+		titles[x.Address] = x.Title
+	}
+	for i := range s.Agents {
+		s.Agents[i].Title = titles[s.Agents[i].PaneID]
+	}
+	return nil
 }
 
 // machine is the part of a herdr-core machine record tally declares.
@@ -369,7 +403,7 @@ func build(terms []terminal, l layout, machines map[string]bool) *herdr.Snapshot
 		s.Workspaces = append(s.Workspaces, herdr.Workspace{ID: sp.ID, Number: i + 1, Label: sp.Name})
 		for j, tab := range sp.Tabs {
 			tabs[tab.ID] = sp.ID
-			s.Tabs = append(s.Tabs, herdr.Tab{ID: tab.ID, WorkspaceID: sp.ID, Number: j + 1})
+			s.Tabs = append(s.Tabs, herdr.Tab{ID: tab.ID, WorkspaceID: sp.ID, Number: j + 1, Label: tab.Name})
 			for _, addr := range tab.Root.terminals(nil) {
 				t, ok := agents[addr]
 				if !ok || placed[addr] {

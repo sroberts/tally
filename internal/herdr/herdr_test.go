@@ -169,3 +169,32 @@ func TestSocketPath(t *testing.T) {
 		t.Errorf("override: %s", p)
 	}
 }
+
+// Titles come through only when the client is asked for them; tab names
+// always do, since the clients' agent lists show them.
+func TestSnapshotReadsTitlesOnlyWhenAsked(t *testing.T) {
+	resp := liveResponse(t)
+	path, _ := fakeHerdr(t, func(string) string { return resp })
+	c := New(path)
+	snap, err := c.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range snap.Agents {
+		if a.Title != "" {
+			t.Fatalf("title read without Titles: %+v", a)
+		}
+	}
+	if snap.Tabs[0].Label != "tab-label-1" {
+		t.Errorf("tab[0] = %+v", snap.Tabs[0])
+	}
+	c.Titles = true
+	if snap, err = c.Snapshot(); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range snap.Agents {
+		if a.Title != "SECRET-terminal_title_stripped" {
+			t.Errorf("agent %s title = %q", a.PaneID, a.Title)
+		}
+	}
+}

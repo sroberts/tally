@@ -84,6 +84,9 @@ type Client struct {
 	// App, when set, is the Herdr window Snapshot asks for focus and its
 	// sidebar's order. It can only read the window.
 	App *herdrapp.Viewer
+	// Titles makes Snapshot read each agent terminal's title as well
+	// (tally serve --titles). Off, titles are never decoded.
+	Titles bool
 
 	// Last good reads, so one slow answer doesn't reorder the slots: each
 	// connected machine's layout (prefixed) and the window's sidebar order.

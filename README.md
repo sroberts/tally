@@ -12,7 +12,7 @@ Running several Claude Code agents means constantly checking which one is waitin
 - **The browser pad** is the main way to use it: a pad on your phone's home screen, served by tally over HTTPS behind a password.
 - **[vibe-macropad](https://github.com/sroberts/vibe-macropad)**, an Adafruit MacroPad on your desk, is optional. Its keys light by the same states, and it can run alongside the browser pad.
 
-<img src="docs/browser-pad.png" alt="The browser pad on a phone: six agent tiles, with a2 needing approval and its yes, always and no keys lit" width="300">
+<img src="docs/browser-pad.png" alt="The browser pad on a phone: vibe-macropad·2 needs you, with its yes, always and no keys lit; four agents waiting or done in up next, and the agents grouped by space below" width="300">
 
 ## Install
 
@@ -73,10 +73,12 @@ tally fetches the certificate for `https://<machine>.<tailnet>.ts.net:47825/` it
 
 ### Use it
 
-- **Tiles** show your agents. Tap one to focus it, swipe across them for the next or previous agent, and tap **attn** to jump to the agent that has waited longest.
-- **DRIVE keys** (esc, mode, rewind, yes, always, no, tab, log, compact, enter, talk, bg) act on the agent named in the `02 drive` header. They light when they matter: the approval keys pulse when the agent needs you, and **enter** turns green when it's ready.
+- **Up next** shows the agents waiting on you, most urgent first: those that need you, longest wait first, then those that finished and you haven't looked at. Tap one to focus it. The header names the focused agent (`tally·2` is the second agent in the `tally` space) and who's next after it.
+- **Agents** lists every agent, a row per space, each numbered by its place in the space. Tap one to focus it. Swipe across up next for the next or previous agent.
+- **all** opens every agent as a list you can search and filter by state (needs you, done, working, idle). Each agent shows its tab's name if the tab has one. To name agents by what they're working on, start tally with `--titles` (`tally install-agent --web --titles`): it sends each session's title to your signed-in phones and browsers, which show it on the up-next tiles, under the focused agent and in the list.
+- **DRIVE keys** (esc, mode, rewind, yes, always, no, tab, log, compact, enter, talk, bg) act on the agent named in the `03 drive` header. They light when they matter: the approval keys pulse when the agent needs you, and **enter** turns green when it's ready. Hold **always** for a moment to approve; a quick tap won't. The header confirms each answer.
 - **talk** opens a text box. Type, or dictate with the keyboard's mic. Return types the text into the agent, then **enter** sends it.
-- **With a keyboard,** each key's letter works, plus Esc, Tab, Return, the arrows, `1`–`6` for tiles, `0` for attn and `t` for talk.
+- **With a keyboard,** each key's letter works (hold `a` for always), plus Esc, Tab, Return, the arrows, `1`–`4` for up next, `0` or Space for the most urgent agent, `[` and `]` for the previous and next agent, and `t` for talk. Settings lists them all.
 
 ### Manage access
 
@@ -87,7 +89,7 @@ tally web --list             # signed-in browsers
 tally web --revoke 3f9a01c2  # sign one out, or --revoke all
 ```
 
-The pad always has a password, and the password never goes in a URL. Repeated wrong guesses are slowed down. Your agents' titles, paths and terminal output never leave the machine: the pad sees only each agent's state.
+The pad always has a password, and the password never goes in a URL. Repeated wrong guesses are slowed down. Your agents' paths and terminal output never leave the machine: the pad sees each agent's state and the names of its space and tab. Session titles are sent only if you start tally with `--titles`, and then only to phones and browsers you've signed in.
 
 `--web-listen ADDR` narrows where the pad listens (default `:47825`).
 
@@ -109,7 +111,7 @@ tally renews the pad's certificate itself, about once a year, with nothing to re
 
 ## The hardware pad
 
-[vibe-macropad](https://github.com/sroberts/vibe-macropad) is an Adafruit MacroPad RP2040 with its own firmware. Plug it in over USB and tally finds it on its own, with or without `--web`. Its six agent keys and DRIVE keys light by the same rules as the browser pad, and its OLED shows the focused agent's state. It types into your agents through USB, so it acts on whichever window has focus; the browser pad acts on the agent directly.
+[vibe-macropad](https://github.com/sroberts/vibe-macropad) is an Adafruit MacroPad RP2040 with its own firmware. Plug it in over USB and tally finds it on its own, with or without `--web`. Its six agent keys follow the first six agents in the sidebar, and they and its DRIVE keys light by the same rules as the browser pad, and its OLED shows the focused agent's state. It types into your agents through USB, so it acts on whichever window has focus; the browser pad acts on the agent directly.
 
 If you never use the hardware pad, `--no-device` stops tally looking for it.
 
@@ -134,13 +136,13 @@ Each agent is in one of five states. The pads share one palette, where amber alw
 
 | State | Means | Browser pad | herdr sidebar | Hardware pad |
 | --- | --- | --- | --- | --- |
-| **Needs you** (`N`) | A permission prompt or question is waiting | Amber tile, pulsing, with the wait time; **attn** pulses. Focused: **yes**, **always** and **no** pulse, **esc** lights red | Red `●` / `×`, "blocked" | Amber key, blinking |
-| **Done** (`G`) | Finished a turn you haven't looked at | Green tile. Focused: **enter** lights green | Teal `●` / `✓`, "done" | Green key |
-| **Working** (`W`) | Running | Blue tile, breathing. Focused: **esc** lights red, **bg** blue | Yellow `●` / `◐`, "working" | Blue key, breathing |
-| **Ready** (`R`) | Idle, and you've seen its result | Gray tile. Focused: **enter** lights green | Green `○`, "idle" | Dim white key |
-| **Unknown** (`U`) | herdr can't tell yet | Dimmer gray tile | Gray `·`, "idle" | Faint white key |
+| **Needs you** (`N`) | A permission prompt or question is waiting | Amber, pulsing, with the wait time, and first in up next. Focused: **yes**, **always** and **no** pulse, **esc** lights red | Red `●` / `×`, "blocked" | Amber key, blinking |
+| **Done** (`G`) | Finished a turn you haven't looked at | Green, and in up next after those that need you. Focused: **enter** lights green | Teal `●` / `✓`, "done" | Green key |
+| **Working** (`W`) | Running | Blue, breathing. Focused: **esc** lights red, **bg** blue | Yellow `●` / `◐`, "working" | Blue key, breathing |
+| **Ready** (`R`) | Idle, and you've seen its result | Gray. Focused: **enter** lights green | Green `○`, "idle" | Dim white key |
+| **Unknown** (`U`) | herdr can't tell yet | Dimmer gray | Gray `·`, "idle" | Faint white key |
 
-An empty slot shows `—` on the browser pad and an unlit key on the hardware pad. The focused agent's tile has a white outline, and the others sit at 60%. DRIVE keys light by the focused agent's state, so the keys that matter right now stand out. When the link to tally drops, the tiles dim and the header says why.
+On the browser pad the focused agent has a white outline wherever it shows, and the others sit at 60%; an empty up-next tile shows `—`. On the hardware pad an empty slot is an unlit key. DRIVE keys light by the focused agent's state, so the keys that matter right now stand out. When the link to tally drops, the tiles dim and the header says why.
 
 With the Herdr app, an agent's state comes from the app's own rule: a permission prompt, question or error is **Needs you**, and a finished turn stays **Done** until you look at it in the app. It is never **Unknown**: a terminal that hasn't reported a state isn't counted as an agent.
 
