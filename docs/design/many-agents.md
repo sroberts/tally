@@ -1,6 +1,6 @@
 # Many agents: the up-next queue and the roster
 
-Status: steps 1 to 5 are built (the queue, the agents message, `focus_pane`, the browser pad, and docs and site). The phone client remains.
+Status: built. All six steps are done: the queue, the agents message, `focus_pane`, the browser pad, docs and site, and the phone client.
 
 tally was shaped around the herdr TUI and a MacroPad with six agent keys. Slot n is the sidebar's nth agent, protocol v3 carries six slots, and anything past slot 6 is only a count in `overflow`. With herdr-core and the Herdr app, a working day is often 10 to 30 agents across several spaces and machines. On the browser pad that means:
 
@@ -115,7 +115,7 @@ The fleet section becomes two sections. The DRIVE and tools sections keep their 
 1. **Every space's label is sent** (decided). It's the only readable handle tally has without titles, and the focused agent's space name already went out.
 2. **`1`–`4` pick the up-next tiles** (decided), replacing `1`–`6` for slots.
 3. **ATTN stays blocked-only** (decided), matching `render.py` in every client. The browser pad's queue covers done agents.
-4. **The phone client.** Open: which repo it's in, and whether it ships with this or follows it.
+4. **The phone client follows the host** (decided). It lives in its own repo and shipped after steps 1 to 5, matching the browser pad's layout and rules.
 
 ## Steps
 
@@ -126,7 +126,7 @@ Each step is a PR that leaves everything green.
 3. **Host: `focus_pane`** (built). It's in the FLEET table with target validation, tested against `Recorder`, `CoreRecorder` and a live session, and `tally act focus_pane --target` runs it. The protocol doc's action table lists it.
 4. **Browser pad** (built). The up-next and agents sections, the roster sheet, the header's `next:` line and the keyboard changes, with lighting functions and their tests. Checked by eye against a fake socket with 15 agents in four spaces, from 568 to 932 px tall, in light and dark, with `prefers-reduced-motion`. As built, it differs from the sketch above in four ways. The up-next grid stays 2×2 when the queue is short, so nothing moves under a finger. `+N` sits on the fourth tile, which still focuses its own agent, and `all ▸` opens the sheet. There's no old-host fallback, since the page is embedded in the binary that serves it. Below 700 px the roster shows one line. A design critique afterwards (26/40) led to a refinement pass: the roster folds hidden spaces into a line that says what they hold instead of fading them, the header names the agent as `space·n`, ALWAYS needs a 400 ms hold, answers are confirmed in the header, corner hints show real shortcut letters, sheets are proper dialogs, and a live region speaks for screen readers.
 5. **Docs and site** (built). `browser-pad.md` (keyboard, layout), the README's browser pad section, keyboard line, agent-states table and screenshot, `site/index.html`'s screenshot and "see" copy, and `tally-macropad.md`'s note that clients beyond the pad aren't limited to six. The screenshot comes from the fake-socket harness at 390×844 @3x, so it shows no real agents or hosts.
-6. **The phone client**, per decision 4.
+6. **The phone client** (built). It sends `subscribe` after auth and draws the browser pad's layout from the `agents` message: up next as a fixed 2×2 grid (with ⌘1–⌘4 on a keyboard, and swipes for next and previous agent), the roster as a row of chips per space with the same fold line, and a full-screen list of every agent with search and state filters with counts. Tiles, chips and rows send `focus_pane` with the pane they showed, and the header names the focused agent with the `next:` line. Its lighting functions port `queueTile` and `chip`, with tests. Unlike the browser pad it keeps an old-host fallback: when a frame comes 4 s or more after its subscribe with no `agents` message, or a list misses more than three frames in a row, it shows the six slots and ATTN as before. The header and drive target name an agent only while it is the frame's `fpane`, so they never name an agent the DRIVE keys wouldn't reach. ALWAYS still sends on a tap; the browser pad's 400 ms hold isn't ported yet. Its tests run in its own CI; the screens haven't been checked by eye on a device yet.
 
 Later, not in this plan: an optional "next" that focuses the queue's new head after an approve or deny resolves the focused agent, and a hardware-pad queue mode.
 
